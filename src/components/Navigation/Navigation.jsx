@@ -1,41 +1,21 @@
 import React from 'react';
-import { Heart, Sparkles, Gift, Calendar, Tv, Moon } from 'lucide-react';
+import { Film, Heart, Home } from 'lucide-react';
 
-const Navigation = ({ activeTab, setActiveTab }) => {
-  const navItems = [
-    { id: 'home',       icon: Heart,    label: 'Home'    },
-    { id: 'timeline',   icon: Sparkles, label: 'Journey' },
-    { id: 'wishes',     icon: Gift,     label: 'Wishes'  },
-    { id: 'dates',      icon: Calendar, label: 'Dates'   },
-    { id: 'watch-play', icon: Tv,       label: 'Watch'   },
-    { id: 'ramadan',    icon: Moon,     label: 'Ramadan' },
-    { id: 'cycle',      icon: () => <span style={{ fontSize: 20, lineHeight: 1 }}>🌸</span>, label: 'Cycle' },
-  ];
+// Lucide has no jar or winding path in this version, so these two are drawn to match it.
+const line = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' };
+const Path = ({ size }) => <svg width={size} height={size} {...line}><circle cx="18" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><path d="M16 5H8.5a3.5 3.5 0 0 0 0 7h7a3.5 3.5 0 0 1 0 7H8" /></svg>;
+const Jar = ({ size }) => <svg width={size} height={size} {...line}><path d="M8 3h8M9 3v3M15 3v3M9 6c-2 1-3 2-3 4v9a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-9c0-2-1-3-3-4z" /><path d="m12 11 1 2 2 .3-1.5 1.5.4 2.2-1.9-1-1.9 1 .4-2.2-1.5-1.5 2-.3z" /></svg>;
 
-  return (
-    <nav className="fixed bottom-0 left-0 right-0 border-t border-[#2A2A30] shadow-2xl z-50"
-      style={{ background: 'linear-gradient(to top, #0B0B0C, #15151A, #1A1A20)' }}>
-      <div className="max-w-4xl mx-auto flex justify-around py-2.5">
-        {navItems.map(({ id, icon: Icon, label }) => (
-          <button
-            key={id}
-            onClick={() => setActiveTab(id)}
-            className={`flex flex-col items-center gap-0.5 transition-all duration-300 px-1 ${
-              activeTab === id
-                ? 'text-[#C89B3C] scale-110'
-                : 'text-[#6B6B70] hover:text-[#A67C52]'
-            }`}
-            style={activeTab === id ? { filter: 'drop-shadow(0 0 8px rgba(200,155,60,0.4))' } : {}}
-          >
-            <Icon size={22} strokeWidth={activeTab === id ? 2.5 : 2} />
-            <span className={`text-[10px] ${activeTab === id ? 'font-semibold' : 'font-normal'}`}>
-              {label}
-            </span>
-          </button>
-        ))}
-      </div>
-    </nav>
-  );
-};
+const tabs = [['home', 'Home', Home], ['watch', 'Watch', Film], ['dates', 'Dates', Heart], ['journey', 'Journey', Path], ['wishes', 'Wishes', Jar]];
+
+const Navigation = ({ active, go }) => (
+  <nav className="nav">
+    {tabs.map(([id, label, Icon]) => (
+      <button type="button" key={id} aria-current={active === id ? 'page' : undefined} onClick={() => go(id)}>
+        <Icon size={22} strokeWidth={1.6} /><span>{label}</span>
+      </button>
+    ))}
+  </nav>
+);
 
 export default Navigation;

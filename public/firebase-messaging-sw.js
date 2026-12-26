@@ -18,11 +18,15 @@ const messaging = firebase.messaging();
 messaging.onBackgroundMessage((payload) => {
   console.log('📬 Background Message received:', payload);
 
+  // Messages with a `notification` block are already shown by Firebase.
+  // Showing them again here would give two of each.
+  if (payload.notification) return;
+
   const notificationTitle = payload.notification?.title || payload.data?.title || 'New Notification';
   const notificationOptions = {
     body: payload.notification?.body || payload.data?.body || 'You have a new notification',
-    icon: '/heart-icon.png', // You can add a custom icon to your public folder
-    badge: '/heart-icon.png',
+    icon: '/web-app-manifest-192x192.png',
+    badge: '/web-app-manifest-192x192.png',
     tag: payload.data?.notificationId || 'default',
     data: payload.data,
     requireInteraction: true,

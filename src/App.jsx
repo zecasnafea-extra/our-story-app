@@ -1,63 +1,41 @@
 import React, { useState } from 'react';
-import { AuthProvider, useAuth } from './contexts/AuthContext.jsx';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
 import Auth from './components/Auth/Auth';
 import Navigation from './components/Navigation/Navigation';
 import NotificationBell from './components/NotificationBell/NotificationBell';
 import Home from './components/Pages/Home';
-import Timeline from './components/Pages/Timeline.jsx';
-import WishJar from './components/Pages/WishJar';
-import DatePlanner from './components/Pages/DatePlanner';
-import WatchPlayList from './components/Pages/WatchPlayList';
-import RamadanTracker from './components/Pages/RamadanTracker';
-import CycleTab from './components/Pages/CycleTab';
+import Watch from './components/Pages/Watch';
+import Dates from './components/Pages/Dates';
+import Journey from './components/Pages/Journey';
+import Wishes from './components/Pages/Wishes';
+import Cycle from './components/Pages/Cycle';
+
+const pages = {
+  home: ['Our Story', Home], watch: ['Watch & Play', Watch], dates: ['Dates', Dates],
+  journey: ['Journey', Journey], wishes: ['Wish jar', Wishes], cycle: ['Cycle', Cycle],
+};
 
 const AppContent = () => {
   const { currentUser } = useAuth();
-  const [activeTab, setActiveTab] = useState('home');
-
-  if (!currentUser) {
-    return <Auth />;
-  }
-
+  const [tab, setTab] = useState('home');
+  if (!currentUser) return <Auth />;
+  const [title, Page] = pages[tab];
+  const go = (next) => { setTab(next); window.scrollTo(0, 0); };
   return (
-    <div className="min-h-screen pb-20" style={{ background: '#0B0B0C' }}>
-      <header
-        className="text-white p-5 sticky top-0 z-10"
-        style={{
-          background: 'linear-gradient(135deg, #1A1A1C 0%, #2A2010 50%, #1A1A1C 100%)',
-          borderBottom: '1px solid rgba(200, 155, 60, 0.25)',
-          boxShadow: '0 4px 20px rgba(0,0,0,0.5), 0 1px 0 rgba(200,155,60,0.15)'
-        }}
-      >
-        <div className="flex items-center justify-between max-w-4xl mx-auto">
-          <h1 className="text-2xl font-semibold flex items-center gap-2" style={{ color: '#C89B3C' }}>
-            🌙 Our Story
-          </h1>
+    <>
+      <header className="topbar">
+        <div>
+          <h1>{title}</h1>
+          <div id="header-actions" className="flex gap-2" />
           <NotificationBell />
         </div>
       </header>
-
-      <main className="max-w-4xl mx-auto">
-        {activeTab === 'home'       && <Home setActiveTab={setActiveTab} />}
-        {activeTab === 'timeline'   && <Timeline />}
-        {activeTab === 'wishes'     && <WishJar />}
-        {activeTab === 'dates'      && <DatePlanner />}
-        {activeTab === 'watch-play' && <WatchPlayList />}
-        {activeTab === 'ramadan'    && <RamadanTracker />}
-        {activeTab === 'cycle'      && <CycleTab />}
-      </main>
-
-      <Navigation activeTab={activeTab} setActiveTab={setActiveTab} />
-    </div>
+      <main className="page"><Page go={go} /></main>
+      <Navigation active={tab} go={go} />
+    </>
   );
 };
 
-const App = () => {
-  return (
-    <AuthProvider>
-      <AppContent />
-    </AuthProvider>
-  );
-};
+const App = () => <AuthProvider><AppContent /></AuthProvider>;
 
 export default App;

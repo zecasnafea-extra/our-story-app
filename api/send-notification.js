@@ -1,6 +1,7 @@
 // api/send-notification.js - UPDATED FOR FCM V1 API
 import { initializeApp, cert } from 'firebase-admin/app';
 import { getMessaging } from 'firebase-admin/messaging';
+import { getAuth } from 'firebase-admin/auth';
 
 // Initialize Firebase Admin (only once)
 let adminApp;
@@ -27,14 +28,15 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  // CORS headers
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-  // Handle preflight
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
+  // Only a signed-in user of this app may send. Set ALLOWED_UIDS
+  // (comma separated) in Vercel to limit it to the two of you.
+  try {
+    const idToken = (req.headers.authorization || '').replace('Bearer ', '');
+    const { uid } = await getAuth(adminApp).verifyIdToken(idToken);
+    const allowed = process.env.ALLOWED_UIDS?.split(',').map((id) => id.trim());
+    if (allowed && !allowed.includes(uid)) throw new Error('not allowed');
+  } catch {
+    return res.status(401).json({ error: 'Unauthorized' });
   }
 
   try {
@@ -62,8 +64,7 @@ export default async function handler(req, res) {
       },
       webpush: {
         notification: {
-          icon: '❤️',
-          badge: '❤️',
+          icon: '/web-app-manifest-192x192.png',
           requireInteraction: true,
           vibrate: [200, 100, 200]
         },
@@ -77,7 +78,7 @@ export default async function handler(req, res) {
           sound: 'default',
           channelId: 'our_story_notifications',
           icon: 'heart_icon',
-          color: '#ec4899'
+          color: '#6B1D2E'
         }
       }
     };
@@ -93,9 +94,6 @@ export default async function handler(req, res) {
 
   } catch (error) {
     console.error('❌ Server error:', error);
-    return res.status(500).json({ 
-      success: false, 
-      error: error.message 
-    });
+    return res.status(500).json({ success: false, error: 'Could not send' });
   }
 }

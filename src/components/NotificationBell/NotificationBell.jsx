@@ -1,150 +1,64 @@
-import React, { useState, useEffect } from 'react';
-import { Bell, X } from 'lucide-react';
-import { useSimpleNotifications } from '../../hooks/useSimpleNotifications';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Bell } from 'lucide-react';
+import { collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
+import { getToken } from 'firebase/messaging';
+import { db, messaging, VAPID_KEY } from '../../firebase/config';
 import { useAuth } from '../../contexts/AuthContext';
-import { doc, updateDoc } from 'firebase/firestore';
-import { db } from '../../firebase/config';
+import { people } from '../../lib/people';
+import { Empty, Sheet } from '../ui';
+
+const supported = () => 'Notification' in window && !!messaging;
 
 const NotificationBell = () => {
   const { currentUser } = useAuth();
-  const { notifications, unreadCount, requestPermission } = useSimpleNotifications(currentUser);
-  const [showDropdown, setShowDropdown] = useState(false);
-  const [hasRequestedPermission, setHasRequestedPermission] = useState(false);
+  const { me } = people(currentUser);
+  const [list, setList] = useState([]);
+  const [open, setOpen] = useState(false);
+  const [permission, setPermission] = useState(() => (supported() ? Notification.permission : 'unsupported'));
 
-  // Request permission on first load
-  useEffect(() => {
-    if (!hasRequestedPermission && currentUser) {
-      requestPermission();
-      setHasRequestedPermission(true);
-    }
-  }, [currentUser, hasRequestedPermission, requestPermission]);
+  useEffect(() => onSnapshot(
+    query(collection(db, 'notifications'), where('to', '==', me), orderBy('createdAt', 'desc'), limit(10)),
+    (s) => setList(s.docs.map((d) => ({ id: d.id, ...d.data() }))),
+    console.error,
+  ), [me]);
 
-  // Sort notifications: unread first, then by time
-  const sortedNotifications = [...notifications].sort((a, b) => {
-    // Unread always comes first
-    if (a.read !== b.read) {
-      return a.read ? 1 : -1;
-    }
-    // Then sort by time (newest first)
-    return b.createdAt - a.createdAt;
-  }).slice(0, 5); // Show only 5 most recent/unread
-
-  const markAsRead = async (notificationId) => {
+  const register = useCallback(async () => {
     try {
-      await updateDoc(doc(db, 'notifications', notificationId), {
-        read: true
-      });
+      const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
+      const token = await getToken(messaging, { vapidKey: VAPID_KEY, serviceWorkerRegistration: registration });
+      await setDoc(doc(db, 'fcmTokens', currentUser.uid), { token, user: me, updatedAt: serverTimestamp() });
     } catch (error) {
-      console.error('Error marking notification as read:', error);
+      console.error('Could not set up notifications:', error);
     }
-  };
+  }, [currentUser, me]);
 
-  const markAllAsRead = async () => {
-    try {
-      const unreadNotifs = notifications.filter(n => !n.read);
-      await Promise.all(
-        unreadNotifs.map(n => updateDoc(doc(db, 'notifications', n.id), { read: true }))
-      );
-    } catch (error) {
-      console.error('Error marking all as read:', error);
-    }
-  };
+  useEffect(() => { if (permission === 'granted') register(); }, [permission, register]);
 
-  const getTimeAgo = (date) => {
-    const seconds = Math.floor((new Date() - date) / 1000);
-    
-    if (seconds < 60) return 'Just now';
-    if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-    if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-    return `${Math.floor(seconds / 86400)}d ago`;
-  };
+  const unread = list.filter((n) => !n.read);
+  const read = (n) => updateDoc(doc(db, 'notifications', n.id), { read: true }).catch(console.error);
 
   return (
-    <div className="relative">
-      {/* Bell Icon */}
-      <button
-        onClick={() => setShowDropdown(!showDropdown)}
-        className="relative p-2 hover:bg-white/10 rounded-full transition-colors"
-      >
-        <Bell size={24} className="text-white" />
-        {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center animate-pulse">
-            {unreadCount}
-          </span>
-        )}
+    <>
+      <button type="button" className="icon-btn relative" aria-label={`Notifications, ${unread.length} unread`} onClick={() => setOpen(true)}>
+        <Bell size={22} strokeWidth={1.6} />
+        {unread.length > 0 && <span className="absolute top-2.5 right-2.5 w-2.5 h-2.5 rounded-full bg-berry" />}
       </button>
-
-      {/* Dropdown */}
-      {showDropdown && (
-        <>
-          {/* Backdrop */}
-          <div
-            className="fixed inset-0 z-40"
-            onClick={() => setShowDropdown(false)}
-          />
-
-          {/* Dropdown Content */}
-          <div className="absolute right-0 top-12 w-80 bg-white rounded-xl shadow-2xl z-50 overflow-hidden animate-scale-in">
-            {/* Header */}
-            <div className="bg-gradient-to-r from-pink-500 to-purple-600 p-4 flex justify-between items-center">
-              <h3 className="text-white font-bold">Notifications</h3>
-              {unreadCount > 0 && (
-                <button
-                  onClick={markAllAsRead}
-                  className="text-white text-xs underline hover:opacity-80"
-                >
-                  Mark all read
-                </button>
-              )}
-            </div>
-
-            {/* Notifications List */}
-            <div className="max-h-96 overflow-y-auto">
-              {notifications.length === 0 ? (
-                <div className="p-8 text-center text-gray-400">
-                  <Bell size={48} className="mx-auto mb-3 opacity-50" />
-                  <p className="text-sm">No notifications yet</p>
-                </div>
-              ) : (
-                <div className="divide-y divide-gray-100">
-                  {sortedNotifications.map((notif) => (
-                    <div
-                      key={notif.id}
-                      className={`p-4 hover:bg-gray-50 transition-colors cursor-pointer ${
-                        !notif.read ? 'bg-pink-50' : ''
-                      }`}
-                      onClick={() => {
-                        markAsRead(notif.id);
-                        setShowDropdown(false);
-                      }}
-                    >
-                      <div className="flex items-start gap-3">
-                        <div className="flex-1">
-                          <h4 className="font-semibold text-gray-800 text-sm mb-1">
-                            {notif.title}
-                          </h4>
-                          <p className="text-gray-600 text-xs mb-2">
-                            {notif.body}
-                          </p>
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs text-gray-400">
-                              {getTimeAgo(notif.createdAt)}
-                            </span>
-                            {!notif.read && (
-                              <span className="w-2 h-2 bg-pink-500 rounded-full"></span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+      {open && (
+        <Sheet title="Notifications" onClose={() => setOpen(false)}>
+          {permission === 'default' && <button type="button" className="btn w-full mb-3" onClick={async () => setPermission(await Notification.requestPermission())}>Turn on notifications</button>}
+          {unread.length > 0 && <button type="button" className="btn-quiet mb-3" onClick={() => unread.forEach(read)}>Mark all read</button>}
+          <div className="grid gap-2">
+            {list.map((n) => (
+              <button type="button" key={n.id} className={`index text-left p-3 ${n.read ? 'opacity-70' : ''}`} onClick={() => read(n)}>
+                <span className="title flex items-center gap-2">{!n.read && <i className="w-2 h-2 rounded-full bg-berry" aria-label="Unread" />}{n.title}</span>
+                <span className="meta block">{n.body}</span>
+              </button>
+            ))}
           </div>
-        </>
+          {!list.length && <Empty>Nothing yet.</Empty>}
+        </Sheet>
       )}
-    </div>
+    </>
   );
 };
 
