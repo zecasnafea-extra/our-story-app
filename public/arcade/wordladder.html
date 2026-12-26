@@ -133,7 +133,7 @@
       h += '<div class="row" style="justify-content:center"><button class="btn" data-act="next" type="button">' + (r >= N(m) ? 'See final score' : 'Next round') + '</button></div>';
     } else {
       var a = score(m, ME), b = score(m, oi), oe = stageOf(m, oi);
-      if (oe.s !== 'end') h += '<h2>You are done</h2><p class="muted">Waiting for ' + esc(nm(m, oi)) + '...</p><div class="big">' + a + ' - ' + b + '</div>';
+      if (oe.s !== 'end' && !(oe.s === 'reveal' && oe.r >= N(m))) h += '<h2>You are done</h2><p class="muted">Waiting for ' + esc(nm(m, oi)) + '...</p><div class="big">' + a + ' - ' + b + '</div>';
       else {
         h += '<div class="banner ' + (a > b ? 'win' : a < b ? 'lose' : 'tie') + '">' + (a > b ? 'You win!' : a < b ? esc(nm(m, oi)) + ' wins!' : 'A tie!') + '</div><div class="big">' + esc(Duo.cfg.name) + ' ' + a + ' - ' + b + ' ' + esc(nm(m, oi)) + '</div><div class="row" style="justify-content:center"><button class="btn" data-act="start" type="button"' + (S.opp() ? '' : ' disabled') + '>Play again</button><button class="btn alt" data-act="leave" type="button">Close</button></div>';
         if (a > b && !awarded[m.id]) { awarded[m.id] = true; Duo.award('ladder_' + m.id, 'ladder').catch(function () { awarded[m.id] = false; }); }

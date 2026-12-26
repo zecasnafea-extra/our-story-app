@@ -7,9 +7,10 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
 <link rel="stylesheet" href="theme.css">
 <style>
+.mgw { overflow-x: auto; margin: 10px 0; padding-bottom: 4px; }
 .cnt { text-align: center; font: 800 14px var(--ui); color: var(--muted); }
-.mg { display: grid; gap: 2px; max-width: 460px; margin: 10px auto; width: 100%; background: var(--ink); border: 3px solid var(--ink); border-radius: 10px; padding: 2px; box-shadow: var(--pop); user-select: none; }
-.mc { aspect-ratio: 1; border: 0; padding: 0; border-radius: 4px; background: #cbbfe6; font: 800 clamp(11px, 3.4vw, 17px) var(--head); display: grid; place-items: center; cursor: pointer; color: var(--ink); }
+.mg { box-sizing: border-box; display: grid; gap: 2px; max-width: 460px; margin: 10px auto; width: 100%; background: var(--ink); border: 3px solid var(--ink); border-radius: 10px; padding: 2px; box-shadow: var(--pop); user-select: none; }
+.mc { aspect-ratio: 1; min-width: 0; overflow: hidden; border: 0; padding: 0; border-radius: 4px; background: #cbbfe6; font: 800 clamp(11px, 3.4vw, 17px) var(--head); display: grid; place-items: center; cursor: pointer; color: var(--ink); }
 .mc:hover:not(.o):not(:disabled) { background: #d9cff0; }
 .mc.o { background: #fff8e6; cursor: default; } .mc.x { background: #ff8a78; } .mc.f { background: #ffd36b; }
 .mc .emo { width: 70%; height: 70%; }
@@ -60,13 +61,13 @@
       var P = X.pl(m), me = X.ME, oi = X.oppOf(m), a = play(m, X, me), b = play(m, X, oi), over = a.cleared || b.cleared || (a.done && b.done), h = '';
       var W = a.B.W; h += '<div class="sc"><span>You: ' + a.score + ' pts</span><span>' + X.esc(X.nm(m, oi)) + ': ' + b.score + ' pts' + (b.cleared ? ' (cleared)' : b.done ? ' (done)' : '') + '</span><span>Mines: ' + a.B.K + '</span></div>';
       var frozen = over || a.done || a.cleared;
-      h += '<div class="mg" style="grid-template-columns:repeat(' + W + ',1fr)">';
+      h += '<div class="mgw"><div class="mg" style="margin:0 auto;min-width:' + (W * 26 + 10) + 'px;grid-template-columns:repeat(' + W + ',minmax(0,1fr))">';
       for (var i = 0; i < W * a.B.H; i++) {
         var o = a.open[i], f = a.flag[i], x = a.hit[i], cls = 'mc' + (o ? ' o' : '') + (x ? ' x' : '') + (f ? ' f' : '') + (i === a.last ? ' new' : ''), c = '';
         if (x) c = '\uD83D\uDCA3'; else if (f) c = '\uD83D\uDEA9'; else if (o && a.B.cnt[i]) c = '<span class="n' + a.B.cnt[i] + '">' + a.B.cnt[i] + '</span>';
         h += '<button class="' + cls + '" type="button"' + (!o && !x && !frozen ? ' data-act="cell" data-i="' + i + '"' : ' disabled') + ' aria-label="Cell ' + (i + 1) + '">' + c + '</button>';
       }
-      h += '</div>';
+      h += '</div></div>';
       if (!over) h += '<div class="row" style="justify-content:center"><button class="btn' + (flagMode ? ' sun' : ' alt') + '" data-act="mode" type="button"' + (frozen ? ' disabled' : '') + '>' + (flagMode ? 'Flag mode: on' : 'Flag mode: off') + '</button><button class="btn alt" data-act="done" type="button"' + (frozen ? ' disabled' : '') + '>I am done</button></div>' + (frozen ? '<p class="cnt">' + (a.cleared ? 'You cleared the board!' : 'Waiting for ' + X.esc(X.nm(m, oi)) + '...') + '</p>' : '');
       if (over) h += X.finish(m, a.score, b.score, 'Final score ' + a.score + ' to ' + b.score + '.');
       return { sig: [a.log.join(''), flagMode, a.done, b.score, b.cleared, b.done, over].join('|'), html: h, noLeave: over };

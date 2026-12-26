@@ -60,7 +60,7 @@
     label: function (m, id, X) { var r = X.roundOf(m, id); if (r > Number(m.rounds)) return 'done'; var pl = play(m, r, X); return pl.over ? 'puzzle ' + r + ' finished' : (X.pl(m)[pl.turn] === id ? 'picking (puzzle ' + r + ')' : 'waiting (puzzle ' + r + ')'); },
     view: function (m, X) {
       var N = Number(m.rounds), r = X.roundOf(m, X.ME), oi = X.oppOf(m), pls = X.pl(m);
-      if (r > N) { var t = total(m, X), me = pls.indexOf(X.ME), oe = X.roundOf(m, oi); var done = oe > N || Number(m.rounds) === 0; return { sig: 'end' + t.join('-') + oe, html: oe <= N ? '<h2>You are done</h2><p class="muted">Waiting for ' + X.esc(X.nm(m, oi)) + '...</p>' : X.finish(m, t[me], t[1 - me]), noLeave: oe > N }; }
+      if (r > N) { var t = total(m, X), me = pls.indexOf(X.ME), oe = X.roundOf(m, oi); var done = oe > N || Number(m.rounds) === 0 || (oe === N && play(m, oe, X).over); return { sig: 'end' + t.join('-') + oe + done, html: !done ? '<h2>You are done</h2><p class="muted">Waiting for ' + X.esc(X.nm(m, oi)) + '...</p>' : X.finish(m, t[me], t[1 - me]), noLeave: done }; }
       var pl = play(m, r, X), key = m.id + ':' + r + ':' + pl.gl.length; if (selKey !== key) { SEL = []; selKey = key; }
       var mine = pls[pl.turn] === X.ME && !pl.over, foundIdx = {}; pl.found.forEach(function (f) { foundIdx[f.g] = f; });
       var h = '<div class="cnt">Puzzle ' + r + ' of ' + N + ' &middot; mistakes ' + pl.miss + '/' + MAXM + '</div>';

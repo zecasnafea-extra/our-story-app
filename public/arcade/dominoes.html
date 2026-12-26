@@ -8,8 +8,15 @@
 <link rel="stylesheet" href="theme.css">
 <style>
 .cnt { text-align: center; font: 800 14px var(--ui); color: var(--muted); }
-.chain { display: flex; gap: 4px; overflow-x: auto; padding: 14px 8px; min-height: 96px; align-items: center; border: 2px solid var(--ink); border-radius: 16px; background: #2f8f5b; box-shadow: var(--pop); }
-.chain .dm { flex: none; } .chain:before, .chain:after { content: ""; margin: auto; }
+.chain { position: relative; padding: 8px; min-height: 96px; border: 2px solid var(--ink); border-radius: 16px; background: #2f8f5b; box-shadow: var(--pop); overflow: hidden; }
+.bt { position: absolute; display: flex; background: #fffdf4; border: 2px solid var(--ink); border-radius: 6px; box-shadow: 0 2px 0 var(--ink); box-sizing: border-box; }
+.bt.v { flex-direction: column; }
+.bt .h { flex: 1; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 8%; gap: 0; min-width: 0; min-height: 0; }
+.bt .h + .h { border-left: 2px solid var(--ink); } .bt.v .h + .h { border-left: 0; border-top: 2px solid var(--ink); }
+.bt .h i { width: 62%; height: 62%; border-radius: 50%; background: var(--ink); place-self: center; }
+.bt.new { animation: dmin .3s ease-out; }
+.pile { display: flex; justify-content: center; align-items: center; gap: 8px; } .pile .st { position: relative; width: 20px; height: 38px; } .pile .st b { position: absolute; inset: 0; border-radius: 5px; border: 2px solid var(--ink); background: repeating-linear-gradient(45deg, #cbbfe6, #cbbfe6 5px, #b8aadb 5px, #b8aadb 10px); } .pile .st b:nth-child(2) { transform: translate(3px, -3px); } .pile .st b:nth-child(3) { transform: translate(6px, -6px); }
+.dm { flex: none; } .chain:before, .chain:after { content: ""; margin: auto; }
 .dm { display: inline-flex; background: #fffdf4; border: 2px solid var(--ink); border-radius: 8px; box-shadow: 0 2px 0 var(--ink); padding: 0; cursor: default; }
 .dm.v { flex-direction: column; } .dm .h { width: 30px; height: 30px; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 3px; gap: 1px; } .dm .h + .h { border-left: 2px solid var(--ink); } .dm.v .h + .h { border-left: 0; border-top: 2px solid var(--ink); }
 .dm .h i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink); place-self: center; }
@@ -34,6 +41,30 @@
   var PIPS = { 0: [], 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
   function half(n) { var h = '<span class="h">', k; for (k = 0; k < 9; k++) h += PIPS[n].indexOf(k) >= 0 ? '<i></i>' : '<i style="visibility:hidden"></i>'; return h + '</span>'; }
   function tile(a, b, cls) { return '<span class="dm' + (cls ? ' ' + cls : '') + '">' + half(a) + half(b) + '</span>'; }
+  function btile(a, b, v, cls) { return '<span class="bt' + (v ? ' v' : '') + (cls ? ' ' + cls : '') + '">' + half(a) + half(b) + '</span>'; }
+  var board = { chain: [], last: -1 };
+  function pack(ch, c, W, g) {
+    var rows = [], cur = { t: [], w: 0, d: false };
+    ch.forEach(function (t) { var d = t.a === t.b, w = d ? c : 2 * c; if (cur.t.length && cur.w + g + w > W) { rows.push(cur); cur = { t: [], w: 0, d: false }; } cur.w += (cur.t.length ? g : 0) + w; cur.t.push({ t: t, d: d, w: w }); if (d) cur.d = true; });
+    rows.push(cur); var y = 0; rows.forEach(function (r) { r.h = r.d ? 2 * c : c; r.y = y; y += r.h + g + 2; }); return { rows: rows, h: y - g - 2 };
+  }
+  function layout() {
+    var el = document.getElementById('chn'); if (!el) return; var ch = board.chain;
+    if (!ch.length) { el.style.height = ''; el.innerHTML = '<span class="cnt" style="display:block;text-align:center;padding:30px 0;color:#fff">Play the first tile</span>'; return; }
+    var W = el.clientWidth - 20, g = 4, c = 34, p; if (W < 40) return;
+    for (; c >= 12; c -= 2) { p = pack(ch, c, W, g); if (p.h <= 330) break; }
+    var h = '';
+    p.rows.forEach(function (r, ri) {
+      var rtl = ri % 2 === 1, x = rtl ? (W + r.w) / 2 : (W - r.w) / 2;
+      r.t.forEach(function (o) {
+        var left = rtl ? x - o.w : x, hh = o.d ? 2 * c : c, top = r.y + (r.h - hh) / 2, t = o.t;
+        x += rtl ? -(o.w + g) : o.w + g;
+        h += '<span class="bt' + (o.d ? ' v' : '') + (t.id === board.last ? ' new' : '') + '" style="left:' + Math.round(left + 8) + 'px;top:' + Math.round(top + 8) + 'px;width:' + o.w + 'px;height:' + hh + 'px">' + (rtl && !o.d ? half(t.b) + half(t.a) : half(t.a) + half(t.b)) + '</span>';
+      });
+    });
+    el.style.height = (p.h + 16) + 'px'; el.innerHTML = h;
+  }
+  window.addEventListener('resize', layout);
   function parse(m) { return m.moves ? String(m.moves).split(',') : []; }
   function pips(h) { return h.reduce(function (s, id) { return s + TILES[id][0] + TILES[id][1]; }, 0); }
   function deal(X, m) { var o = X.shuffle(TILES.map(function (_, k) { return k; }), X.rng(X.hash(m.id))); return { h: [o.slice(0, 7), o.slice(7, 14)], bone: o.slice(14) }; }
@@ -70,13 +101,14 @@
       if (loc.mid !== key) loc = { sel: -1, mid: key };
       var playable = hand.filter(function (id) { return sides(s.chain, id).length; }), h = '';
       h += '<div class="cnt">' + (s.over ? 'Game over' : mine ? (playable.length ? 'Your turn: pick a tile' : s.bone.length ? 'Nothing fits: draw a tile' : 'Nothing fits and the pile is empty: pass') : X.esc(X.nm(m, P[s.turn])) + ' is thinking...') + '</div>';
-      h += '<div class="opp" aria-label="Opponent tiles">' + s.hands[1 - me].map(function () { return '<b></b>'; }).join('') + '</div><div class="cnt">' + X.esc(X.nm(m, P[1 - me])) + ' has ' + s.hands[1 - me].length + ' &middot; pile ' + s.bone.length + '</div>';
-      h += '<div class="chain" id="chn">' + (s.chain.length ? s.chain.map(function (c) { return tile(c.a, c.b, c.id === s.last ? 'new' : ''); }).join('') : '<span class="cnt" style="margin:auto;color:#fff">Play the first tile</span>') + '</div>';
+      h += '<div class="opp" aria-label="Opponent tiles">' + s.hands[1 - me].map(function () { return '<b></b>'; }).join('') + '</div><div class="cnt">' + X.esc(X.nm(m, P[1 - me])) + ' has ' + s.hands[1 - me].length + ' tiles</div>';
+      if (s.bone.length) h += '<div class="pile" aria-label="Draw pile"><span class="st"><b></b><b></b><b></b></span><span class="cnt">Draw pile: ' + s.bone.length + '</span></div>'; else h += '<div class="cnt">Draw pile is empty</div>';
+      board = { chain: s.chain, last: s.last }; h += '<div class="chain" id="chn"></div>';
       h += '<div class="hand">' + hand.map(function (id) { var ok = mine && sides(s.chain, id).length; return '<button class="dm v' + (ok ? ' go' : ' dim') + (loc.sel === id ? ' sel' : '') + '" type="button" style="font:inherit"' + (ok ? ' data-act="tile" data-id="' + id + '"' : ' disabled') + ' aria-label="Tile ' + TILES[id][0] + '-' + TILES[id][1] + '">' + half(TILES[id][0]) + half(TILES[id][1]) + '</button>'; }).join('') + '</div>';
       if (mine && loc.sel >= 0) { var sd = sides(s.chain, loc.sel); h += '<div class="row" style="justify-content:center">' + sd.map(function (x) { return '<button class="btn sun" data-act="side" data-s="' + x + '" type="button">Play on the ' + (x === 'L' ? 'left' : 'right') + ' end</button>'; }).join('') + '</div>'; }
       if (mine && !playable.length) h += '<div class="row" style="justify-content:center">' + (s.bone.length ? '<button class="btn" data-act="draw" type="button">Draw a tile</button>' : '<button class="btn" data-act="pass" type="button">Pass</button>') + '</div>';
       if (s.over) h += X.finish(m, s.win === me ? 1 : 0, s.win >= 0 && s.win !== me ? 1 : 0, s.blocked ? 'Blocked: ' + pips(s.hands[0]) + ' pips against ' + pips(s.hands[1]) + '.' : '');
-      return { sig: mv.length + '|' + loc.sel, html: h, noLeave: s.over, after: function () { var c = document.getElementById('chn'); if (c) c.scrollLeft = (c.scrollWidth - c.clientWidth) / 2; } };
+      return { sig: mv.length + '|' + loc.sel, html: h, noLeave: s.over, after: layout };
     },
     click: function (a, t, m, X) {
       var mv = parse(m), s = replay(m, X); if (s.over || X.pl(m)[s.turn] !== X.ME) return;

@@ -166,6 +166,8 @@
   }
   function val(v) { return v === 'x' ? 99 : Number(v); }
   function winner(m, r, X) { var p = X.pl(m), a = val(X.g(m, 'rs', r, p[0])), b = val(X.g(m, 'rs', r, p[1])); if (a === b) return null; return a < b ? p[0] : p[1]; }
+  /* a player counts as finished once their last round is resolved, so nobody waits for the other to press the button */
+  function fin(m, id, X) { var st = stage(m, id, X); return st.s === 'end' || (st.s === 'reveal' && st.r >= Number(m.rounds)); }
   function score(m, id, X) { var t = 0, r; for (r = 1; r <= Number(m.rounds); r++) { var p = X.pl(m); if (X.has(X.g(m, 'rs', r, p[0])) && X.has(X.g(m, 'rs', r, p[1])) && winner(m, r, X) === id) t++; } return t; }
   function arrow(deg) { return '<svg class="arw" viewBox="0 0 24 24" style="transform:rotate(' + Math.round(deg) + 'deg)" aria-hidden="true"><path d="M12 2l7 10h-4.5v10h-5V12H5z"/></svg>'; }
   function rows(list, tg, X) {
@@ -200,8 +202,8 @@
         var w = winner(m, r, X);
         h += head + '<h2>It was ' + X.esc(tg.n) + '</h2><div class="banner ' + (w === X.ME ? 'win' : w ? 'lose' : 'tie') + '">' + (w === X.ME ? 'You win this round!' : w ? X.esc(X.nm(m, w)) + ' wins this round.' : 'No winner this round.') + '</div>' + globeHtml(false) + '<div class="two">' + [X.ME, oi].map(function (id) { var rs = X.g(m, 'rs', r, id); return '<div><div class="cnt">' + (id === X.ME ? 'You' : X.esc(X.nm(m, id))) + ': ' + (rs === 'x' ? 'not found' : rs + ' guesses') + '</div>' + rows(gl(m, r, id, X), tg, X) + '</div>'; }).join('') + '</div><div class="row" style="justify-content:center"><button class="btn" data-act="next" type="button">' + (r >= N ? 'See final score' : 'Next round') + '</button></div>';
         after = function () { G.sel = null; mount({ guesses: guessesOf(mine, tg), target: tg }); };
-      } else { var a = score(m, X.ME, X), b = score(m, oi, X), oe = stage(m, oi, X); if (oe.s !== 'end') h += '<h2>You are done</h2><p class="muted">Waiting for ' + X.esc(X.nm(m, oi)) + '...</p>'; else h += X.finish(m, a, b); }
-      return { sig: sig, html: h, noLeave: me.s === 'end' && stage(m, oi, X).s === 'end', after: after };
+      } else { var a = score(m, X.ME, X), b = score(m, oi, X), oe = stage(m, oi, X); if (!fin(m, oi, X)) h += '<h2>You are done</h2><p class="muted">Waiting for ' + X.esc(X.nm(m, oi)) + '...</p>'; else h += X.finish(m, a, b); }
+      return { sig: sig, html: h, noLeave: me.s === 'end' && fin(m, oi, X), after: after };
     },
     submit: function (id, m, X) {
       if (id !== 'gf') return; var r = X.roundOf(m, X.ME), tg = target(m, r, X), list = gl(m, r, X.ME, X), c = find(document.getElementById('gin').value), el = document.getElementById('gmsg');

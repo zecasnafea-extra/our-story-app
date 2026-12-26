@@ -181,7 +181,7 @@
       h += '<div class="row" style="justify-content:center"><button class="btn" data-act="next" type="button">' + (r >= N(m) ? 'See final score' : 'Next round') + '</button></div>';
     } else {
       var a = score(m, ME), b = score(m, oi), oe = stageOf(m, oi);
-      if (oe.s !== 'end') h += '<h2>You are done</h2><p class="muted">Waiting for ' + esc(nm(m, oi)) + '...</p><div class="big">' + a + ' - ' + b + '</div>';
+      if (oe.s !== 'end' && !(oe.s === 'reveal' && oe.r >= N(m))) h += '<h2>You are done</h2><p class="muted">Waiting for ' + esc(nm(m, oi)) + '...</p><div class="big">' + a + ' - ' + b + '</div>';
       else {
         var res = a > b ? 1 : a < b ? -1 : (used(m, ME) < used(m, oi) ? 1 : used(m, ME) > used(m, oi) ? -1 : 0);
         h += '<div class="banner ' + (res > 0 ? 'win' : res < 0 ? 'lose' : 'tie') + '">' + (res > 0 ? 'You win!' : res < 0 ? esc(nm(m, oi)) + ' wins!' : 'A tie!') + '</div><div class="big">' + esc(Duo.cfg.name) + ' ' + a + ' - ' + b + ' ' + esc(nm(m, oi)) + '</div>' +
