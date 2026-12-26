@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Trivia</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Trivia</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script src="quiz.js"></script>
+<script src="triviabank.js"></script>
+<script src="triviabank2.js"></script>
+<script src="triviabank3.js"></script>
+<script>
+(function () {
+  var DIFF = { easy: 1, medium: 2, hard: 3 };
+  function pool(cat, diff) {
+    var all = [];
+    Object.keys(TRIVIA).forEach(function (c) { if (cat === 'all' || cat === c) TRIVIA[c].forEach(function (r) { all.push({ c: c, r: r }); }); });
+    var exact = diff === 'any' ? all : all.filter(function (x) { return x.r[5] === DIFF[diff]; });
+    return { exact: exact, all: all };
+  }
+  QuizGame({
+    gid: 'trivia', title: 'Trivia', total: 10,
+    intro: 'You both get the same 10 general-knowledge questions and race to answer. A correct answer is worth 10 points, plus up to 10 bonus points for being fast. A wrong answer or running out of time scores 0. The higher total wins, and equal totals are a tie. You can also press A, B, C or D. Pick a category and a difficulty first.',
+    settings: [
+      { key: 'cat', label: 'Category', def: 'all', options: [['all', 'All']].concat(Object.keys(TRIVIA).map(function (c) { return [c, c]; })) },
+      { key: 'diff', label: 'Difficulty', def: 'any', options: [['any', 'Any'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']] }
+    ],
+    limit: function () { return 20; },
+    makeQuestions: function (s, n) {
+      var p = pool(s.cat, s.diff), list = QuizGame.shuffle(p.exact.slice());
+      if (list.length < n) { var rest = QuizGame.shuffle(p.all.filter(function (x) { return list.indexOf(x) < 0; })); list = list.concat(rest); }
+      return list.slice(0, n).map(function (x) {
+        var r = x.r, opts = QuizGame.shuffle([r[1], r[2], r[3], r[4]]);
+        return { q: r[0], cat: x.c, o: opts, a: opts.indexOf(r[1]) };
+      });
+    }
+  });
+})();
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

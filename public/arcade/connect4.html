@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Connect Four</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+.cnt { text-align: center; font: 800 14px var(--ui); color: var(--muted); }
+.two { display: grid; gap: 14px; grid-template-columns: 1fr; }
+@media (min-width: 700px) { .two { grid-template-columns: 1fr 1fr; } }
+
+.c4 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; max-width: 420px; margin: 0 auto; width: 100%; background: var(--blue); border: 4px solid var(--line); border-radius: 18px; padding: 8px; box-shadow: var(--pop); }
+.col { display: grid; gap: 6px; padding: 0; background: none; border: 0; border-radius: 12px; cursor: pointer; }
+.col:disabled { cursor: default; }
+.col:not(:disabled):hover { background: rgba(255,255,255,.28); }
+.cell { aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--line); background: #fff; }
+.cell.w { box-shadow: 0 0 0 4px var(--sun), 0 0 0 7px var(--line); animation: wpulse .8s ease-in-out infinite alternate; }
+@keyframes wpulse { to { transform: scale(1.12); } }
+.cell.last { animation: drop .35s ease-out; }
+@keyframes drop { from { transform: translateY(-220%); } to { transform: none; } }
+.c4w { background: #fffaf0; }
+
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Connect Four</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script src="arc.js"></script>
+<script>
+
+(function () {
+  var R = 6, C = 7;
+  function parse(m) { return m.moves ? String(m.moves).split(',').map(Number) : []; }
+  function board(mv) {
+    var g = [], c, r; for (c = 0; c < C; c++) g.push([]);
+    mv.forEach(function (c, i) { g[c].push(i % 2); });
+    return g;
+  }
+  function win(g) {
+    var dirs = [[1, 0], [0, 1], [1, 1], [1, -1]], c, r, d, k;
+    function at(c, r) { return c >= 0 && c < C && r >= 0 && r < R && g[c][r] !== undefined ? g[c][r] : -1; }
+    for (c = 0; c < C; c++) for (r = 0; r < R; r++) { var p = at(c, r); if (p < 0) continue;
+      for (d = 0; d < 4; d++) { var cells = [[c, r]]; for (k = 1; k < 4; k++) { if (at(c + dirs[d][0] * k, r + dirs[d][1] * k) === p) cells.push([c + dirs[d][0] * k, r + dirs[d][1] * k]); else break; }
+        if (cells.length === 4) return { p: p, cells: cells }; } }
+    return null;
+  }
+  window.__c4 = { win: win, board: board };
+  Arc.run({
+    gid: 'connect4', title: 'Connect Four',
+    intro: 'Take turns dropping a disc into a column. Get <b>four in a row</b> (across, up or diagonal) before your friend does. The player who starts a game alternates when you press Play again.',
+    start: function () { return { moves: '' }; },
+    label: function (m, id, X) { var mv = parse(m), w = win(board(mv)); if (w) return 'game over'; if (mv.length >= 42) return 'draw'; return X.pl(m)[mv.length % 2] === id ? 'their turn to drop' : 'waiting'; },
+    view: function (m, X) {
+      var mv = parse(m), g = board(mv), w = win(g), full = mv.length >= 42, turn = X.pl(m)[mv.length % 2], mine = turn === X.ME && !w && !full;
+      var wc = {}; if (w) w.cells.forEach(function (x) { wc[x[0] + ',' + x[1]] = 1; });
+      var last = mv.length ? mv[mv.length - 1] : -1, h = '', cols = [X.color(X.pl(m)[0]), X.color(X.pl(m)[1])];
+      h += '<div class="cnt">' + (w || full ? 'Game over' : mine ? 'Your turn: tap a column' : X.esc(X.nm(m, turn)) + ' is thinking...') + '</div><div class="c4">';
+      for (var c = 0; c < C; c++) {
+        h += '<button class="col" type="button" data-act="drop" data-c="' + c + '"' + (mine && g[c].length < R ? '' : ' disabled') + ' aria-label="Column ' + (c + 1) + '">';
+        for (var r = R - 1; r >= 0; r--) { var v = g[c][r]; h += '<span class="cell' + (wc[c + ',' + r] ? ' w' : '') + (c === last && r === g[c].length - 1 ? ' last' : '') + '"' + (v !== undefined ? ' style="background:' + cols[v] + '"' : '') + '></span>'; }
+        h += '</button>';
+      }
+      h += '</div><p class="cnt">Discs match each player color. ' + X.esc(X.nm(m, X.pl(m)[0])) + ' started.</p>';
+      if (w || full) { var me = X.pl(m).indexOf(X.ME); h += X.finish(m, w && w.p === me ? 1 : 0, w && w.p !== me ? 1 : 0, w ? '' : 'The board is full.'); }
+      return { sig: mv.join(','), html: h, noLeave: !!(w || full) };
+    },
+    click: function (a, t, m, X) {
+      if (a !== 'drop') return; var mv = parse(m); if (win(board(mv)) || X.pl(m)[mv.length % 2] !== X.ME) return;
+      var c = Number(t.dataset.c); if (board(mv)[c].length >= R) return; mv.push(c); X.patch({ moves: mv.join(',') });
+    }
+  });
+})();
+
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

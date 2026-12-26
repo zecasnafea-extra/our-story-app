@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Flag Duel</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>.qtext .emo{width:112px;height:84px;object-fit:contain;filter:drop-shadow(0 2px 0 rgba(0,0,0,.25))}</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Flag Duel</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script src="quiz.js"></script>
+<script>
+(function () {
+  var ROWS = [["AF", "Afghanistan", "Asia"], ["AO", "Angola", "Africa"], ["AL", "Albania", "Europe"], ["AD", "Andorra", "Europe"], ["AE", "United Arab Emirates", "Asia"], ["AR", "Argentina", "Americas"], ["AM", "Armenia", "Asia"], ["AG", "Antigua and Barbuda", "Americas"], ["AU", "Australia", "Oceania"], ["AT", "Austria", "Europe"], ["AZ", "Azerbaijan", "Asia"], ["BI", "Burundi", "Africa"], ["BE", "Belgium", "Europe"], ["BJ", "Benin", "Africa"], ["BF", "Burkina Faso", "Africa"], ["BD", "Bangladesh", "Asia"], ["BG", "Bulgaria", "Europe"], ["BH", "Bahrain", "Asia"], ["BS", "Bahamas", "Americas"], ["BA", "Bosnia and Herzegovina", "Europe"], ["BY", "Belarus", "Europe"], ["BZ", "Belize", "Americas"], ["BO", "Bolivia", "Americas"], ["BR", "Brazil", "Americas"], ["BB", "Barbados", "Americas"], ["BN", "Brunei", "Asia"], ["BT", "Bhutan", "Asia"], ["BW", "Botswana", "Africa"], ["CF", "Central African Republic", "Africa"], ["CA", "Canada", "Americas"], ["CH", "Switzerland", "Europe"], ["CL", "Chile", "Americas"], ["CN", "China", "Asia"], ["CI", "Ivory Coast", "Africa"], ["CM", "Cameroon", "Africa"], ["CD", "DR Congo", "Africa"], ["CG", "Republic of the Congo", "Africa"], ["CO", "Colombia", "Americas"], ["KM", "Comoros", "Africa"], ["CV", "Cape Verde", "Africa"], ["CR", "Costa Rica", "Americas"], ["CU", "Cuba", "Americas"], ["CY", "Cyprus", "Europe"], ["CZ", "Czechia", "Europe"], ["DE", "Germany", "Europe"], ["DJ", "Djibouti", "Africa"], ["DM", "Dominica", "Americas"], ["DK", "Denmark", "Europe"], ["DO", "Dominican Republic", "Americas"], ["DZ", "Algeria", "Africa"], ["EC", "Ecuador", "Americas"], ["EG", "Egypt", "Africa"], ["ER", "Eritrea", "Africa"], ["ES", "Spain", "Europe"], ["EE", "Estonia", "Europe"], ["ET", "Ethiopia", "Africa"], ["FI", "Finland", "Europe"], ["FJ", "Fiji", "Oceania"], ["FR", "France", "Europe"], ["FM", "Micronesia", "Oceania"], ["GA", "Gabon", "Africa"], ["GB", "United Kingdom", "Europe"], ["GE", "Georgia", "Asia"], ["GH", "Ghana", "Africa"], ["GN", "Guinea", "Africa"], ["GM", "Gambia", "Africa"], ["GW", "Guinea-Bissau", "Africa"], ["GQ", "Equatorial Guinea", "Africa"], ["GR", "Greece", "Europe"], ["GD", "Grenada", "Americas"], ["GT", "Guatemala", "Americas"], ["GY", "Guyana", "Americas"], ["HN", "Honduras", "Americas"], ["HR", "Croatia", "Europe"], ["HT", "Haiti", "Americas"], ["HU", "Hungary", "Europe"], ["ID", "Indonesia", "Asia"], ["IN", "India", "Asia"], ["IE", "Ireland", "Europe"], ["IR", "Iran", "Asia"], ["IQ", "Iraq", "Asia"], ["IS", "Iceland", "Europe"], ["IL", "Israel", "Asia"], ["IT", "Italy", "Europe"], ["JM", "Jamaica", "Americas"], ["JO", "Jordan", "Asia"], ["JP", "Japan", "Asia"], ["KZ", "Kazakhstan", "Asia"], ["KE", "Kenya", "Africa"], ["KG", "Kyrgyzstan", "Asia"], ["KH", "Cambodia", "Asia"], ["KI", "Kiribati", "Oceania"], ["KN", "Saint Kitts and Nevis", "Americas"], ["KR", "South Korea", "Asia"], ["KW", "Kuwait", "Asia"], ["LA", "Laos", "Asia"], ["LB", "Lebanon", "Asia"], ["LR", "Liberia", "Africa"], ["LY", "Libya", "Africa"], ["LC", "Saint Lucia", "Americas"], ["LI", "Liechtenstein", "Europe"], ["LK", "Sri Lanka", "Asia"], ["LS", "Lesotho", "Africa"], ["LT", "Lithuania", "Europe"], ["LU", "Luxembourg", "Europe"], ["LV", "Latvia", "Europe"], ["MA", "Morocco", "Africa"], ["MC", "Monaco", "Europe"], ["MD", "Moldova", "Europe"], ["MG", "Madagascar", "Africa"], ["MV", "Maldives", "Asia"], ["MX", "Mexico", "Americas"], ["MH", "Marshall Islands", "Oceania"], ["MK", "North Macedonia", "Europe"], ["ML", "Mali", "Africa"], ["MT", "Malta", "Europe"], ["MM", "Myanmar", "Asia"], ["ME", "Montenegro", "Europe"], ["MN", "Mongolia", "Asia"], ["MZ", "Mozambique", "Africa"], ["MR", "Mauritania", "Africa"], ["MU", "Mauritius", "Africa"], ["MW", "Malawi", "Africa"], ["MY", "Malaysia", "Asia"], ["NA", "Namibia", "Africa"], ["NE", "Niger", "Africa"], ["NG", "Nigeria", "Africa"], ["NI", "Nicaragua", "Americas"], ["NL", "Netherlands", "Europe"], ["NO", "Norway", "Europe"], ["NP", "Nepal", "Asia"], ["NR", "Nauru", "Oceania"], ["NZ", "New Zealand", "Oceania"], ["OM", "Oman", "Asia"], ["PK", "Pakistan", "Asia"], ["PA", "Panama", "Americas"], ["PE", "Peru", "Americas"], ["PH", "Philippines", "Asia"], ["PW", "Palau", "Oceania"], ["PG", "Papua New Guinea", "Oceania"], ["PL", "Poland", "Europe"], ["KP", "North Korea", "Asia"], ["PT", "Portugal", "Europe"], ["PY", "Paraguay", "Americas"], ["QA", "Qatar", "Asia"], ["RO", "Romania", "Europe"], ["RU", "Russia", "Europe"], ["RW", "Rwanda", "Africa"], ["SA", "Saudi Arabia", "Asia"], ["SD", "Sudan", "Africa"], ["SN", "Senegal", "Africa"], ["SG", "Singapore", "Asia"], ["SB", "Solomon Islands", "Oceania"], ["SL", "Sierra Leone", "Africa"], ["SV", "El Salvador", "Americas"], ["SM", "San Marino", "Europe"], ["SO", "Somalia", "Africa"], ["RS", "Serbia", "Europe"], ["SS", "South Sudan", "Africa"], ["ST", "São Tomé and Príncipe", "Africa"], ["SR", "Suriname", "Americas"], ["SK", "Slovakia", "Europe"], ["SI", "Slovenia", "Europe"], ["SE", "Sweden", "Europe"], ["SZ", "Eswatini", "Africa"], ["SC", "Seychelles", "Africa"], ["SY", "Syria", "Asia"], ["TD", "Chad", "Africa"], ["TG", "Togo", "Africa"], ["TH", "Thailand", "Asia"], ["TJ", "Tajikistan", "Asia"], ["TM", "Turkmenistan", "Asia"], ["TL", "Timor-Leste", "Asia"], ["TO", "Tonga", "Oceania"], ["TT", "Trinidad and Tobago", "Americas"], ["TN", "Tunisia", "Africa"], ["TR", "Türkiye", "Asia"], ["TV", "Tuvalu", "Oceania"], ["TZ", "Tanzania", "Africa"], ["UG", "Uganda", "Africa"], ["UA", "Ukraine", "Europe"], ["UY", "Uruguay", "Americas"], ["US", "United States", "Americas"], ["UZ", "Uzbekistan", "Asia"], ["VC", "Saint Vincent and the Grenadines", "Americas"], ["VE", "Venezuela", "Americas"], ["VN", "Vietnam", "Asia"], ["VU", "Vanuatu", "Oceania"], ["WS", "Samoa", "Oceania"], ["YE", "Yemen", "Asia"], ["ZA", "South Africa", "Africa"], ["ZM", "Zambia", "Africa"], ["ZW", "Zimbabwe", "Africa"]], FAM = {};
+  ["US", "GB", "FR", "DE", "IT", "ES", "PT", "NL", "BE", "CH", "SE", "NO", "DK", "FI", "IE", "PL", "GR", "TR", "RU", "UA", "CN", "JP", "KR", "IN", "PK", "BD", "TH", "VN", "ID", "PH", "MY", "SG", "AU", "NZ", "CA", "MX", "BR", "AR", "CL", "CO", "PE", "VE", "CU", "EG", "ZA", "NG", "KE", "ET", "MA", "DZ", "SA", "AE", "IL", "IR", "IQ", "AF", "NP", "LK", "KZ"].forEach(function (c) { FAM[c] = 1; });
+  function flag(cc) { return String.fromCodePoint(0x1F1E6 + cc.charCodeAt(0) - 65, 0x1F1E6 + cc.charCodeAt(1) - 65); }
+  function ri(n) { return Math.floor(Math.random() * n); }
+  function pickN(a, n, not) { var out = [], pool = a.filter(function (x) { return x !== not; }); while (out.length < n && pool.length) out.push(pool.splice(ri(pool.length), 1)[0]); return out; }
+  QuizGame({
+    gid: 'flag', title: 'Flag Duel', total: 10,
+    intro: 'You both see the same 10 flags. Pick the right country before the time runs out. A correct answer is worth 10 points plus up to 10 bonus points for being fast. Higher total wins, equal is a tie.',
+    settings: [{ key: 'level', label: 'Difficulty', def: 'medium', options: [['easy', 'Easy: famous flags'], ['medium', 'Medium: all countries'], ['hard', 'Hard: look-alike neighbours']] }],
+    limit: function (s) { return { easy: 15, medium: 15, hard: 20 }[s.level]; },
+    label: function (s) { return s.level; },
+    makeQuestions: function (s, n) {
+      var famous = ROWS.filter(function (r) { return FAM[r[0]]; }), base = s.level === 'easy' ? famous : ROWS, targets = pickN(base, n);
+      return targets.map(function (t) {
+        var near = ROWS.filter(function (r) { return r[2] === t[2] && r !== t; }), pool = s.level === 'hard' && near.length >= 3 ? near : base;
+        var opts = [t].concat(pickN(pool, 3, t)); QuizGame.shuffle(opts);
+        return { q: flag(t[0]), cat: 'Which country? ' + (s.level === 'hard' ? t[2] : ''), o: opts.map(function (o) { return o[1]; }), a: opts.indexOf(t) };
+      });
+    }
+  });
+})();
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

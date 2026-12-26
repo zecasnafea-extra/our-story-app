@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Unscramble Battle</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+.cat { justify-self: center; font: 700 15px var(--head); background: var(--sun); border: 2px solid var(--line); border-radius: 99px; padding: 4px 16px; box-shadow: var(--pop); }
+.time { height: 16px; border: 2px solid var(--line); border-radius: 99px; background: #fff; overflow: hidden; }
+.time i { display: block; height: 100%; width: 100%; background: var(--mint); transition: width .25s linear, background .25s; }
+.time i.low { background: var(--coral); }
+.slots, .tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.slot { width: 40px; height: 50px; border: 3px dashed var(--lav); border-radius: 12px; display: grid; place-items: center; font: 700 26px var(--head); text-transform: uppercase; background: #fff; }
+.slot.f { border: 2px solid var(--line); box-shadow: var(--lift); animation: pop .15s; }
+.tile { width: 46px; height: 54px; border: 2px solid var(--line); border-radius: 13px; background: var(--sun); box-shadow: var(--lift); font: 700 28px var(--head); text-transform: uppercase; transition: transform .08s, box-shadow .08s; }
+.tile:nth-child(3n+1) { background: #ffd3d3; } .tile:nth-child(3n+2) { background: #cfe3ff; } .tile:nth-child(3n) { background: #fff0b8; }
+.tile:active:not(:disabled) { transform: translateY(3px); box-shadow: var(--lift); }
+.tile.used { opacity: .25; box-shadow: none; transform: translateY(3px); }
+.tip { text-align: center; font-weight: 800; font-size: 14px; color: var(--muted); min-height: 20px; }
+.tip.hot { color: #137a45; }
+.recap { display: grid; gap: 6px; }
+.rc { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 8px 12px; border: 2px solid var(--line); border-radius: 14px; background: var(--cream); font-weight: 800; }
+.rc small { display: block; color: var(--muted); font-weight: 700; }
+.rc .p { font: 700 18px var(--head); min-width: 34px; text-align: center; }
+.rc .p.blue { color: #1c5fd1; } .rc .p.pink { color: #c2186a; }
+@media (max-width: 420px) { .slot { width: 32px; height: 42px; font-size: 21px; } .tile { width: 40px; height: 48px; font-size: 24px; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Unscramble Battle</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script src="words.js"></script>
+<script>
+(function () {
+  var $ = function (s) { return document.querySelector(s); };
+  var GID = 'unscramble', ME = Duo.pid, TOTAL = 8, LIMIT = 30;
+  var S, awarded = {}, curId = null, k = 0, t0 = 0, picked = [], order = [], timer = null, revealT = null, revealK = -1, tip = '', tipHot = false;
+  $('#back').href = Duo.backLink();
+  function esc(t) { return Duo.esc(t); }
+  function toast(t) { var e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { e.hidden = true; }, 1800); }
+  function pl(m) { return String(m.players).split(','); }
+  function oppId(m) { return pl(m).filter(function (x) { return x !== ME; })[0]; }
+  function nm(m, id) { return (m.names && m.names[id]) || 'Player'; }
+  function words(m) { return String(m.words).split(','); }
+  function scr(m) { return String(m.scr).split(','); }
+  function cats(m) { return String(m.cats).split('|'); }
+  function res(m, i) { return (m.res && m.res[i]) || {}; }
+  function totals(m) {
+    var t = {}; pl(m).forEach(function (id) { t[id] = 0; });
+    for (var i = 0; i < m.total; i++) { var r = res(m, i); pl(m).forEach(function (id) { if (r[id]) t[id] += r[id].pts || 0; }); }
+    return t;
+  }
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), x = a[i]; a[i] = a[j]; a[j] = x; } return a; }
+
+  /* ---------- match creation ---------- */
+  function makeRound() {
+    var keys = shuffle(Object.keys(Words.cats)).slice(0, TOTAL), ws = [], ss = [], cs = [];
+    keys.forEach(function (c) {
+      var w = Words.cats[c][Math.floor(Math.random() * Words.cats[c].length)], s = w, tries = 0;
+      do { s = shuffle(w.split('')).join(''); tries++; } while ((s === w || Words.valid.has(s)) && tries < 60);
+      ws.push(w); ss.push(s); cs.push(c);
+    });
+    return { words: ws.join(','), scr: ss.join(','), cats: cs.join('|') };
+  }
+  function startMatch() {
+    var o = S.opp(); if (!o) return;
+    var names = {}; names[ME] = Duo.cfg.name; names[o.id] = o.name;
+    var r = makeRound();
+    S.start({ id: Duo.uid(), players: ME + ',' + o.id, total: TOTAL, limit: LIMIT, phase: 'run', names: names, words: r.words, scr: r.scr, cats: r.cats }).catch(function () { toast('Could not start. Check the connection.'); });
+  }
+
+  /* ---------- round engine ---------- */
+  function syncRound() {
+    var m = S.M; if (!S.active()) return;
+    if (m.id !== curId) {
+      curId = m.id; revealK = -1; clearTimeout(revealT);
+      k = 0; while (k < m.total && res(m, k)[ME] && res(m, k)[oppId(m)]) k++;
+      if (k < m.total && !res(m, k)[ME]) beginRound();
+    }
+  }
+  function beginRound() {
+    var m = S.M; picked = []; order = scr(m)[k].split('').map(function (_, i) { return i; }); t0 = Date.now(); tip = ''; tipHot = false;
+    clearInterval(timer); timer = setInterval(tick, 250);
+  }
+  function elapsed() { return Date.now() - t0; }
+  function tick() {
+    var m = S.M; if (!S.active() || k >= m.total || res(m, k)[ME]) { clearInterval(timer); return; }
+    var left = Math.max(0, m.limit * 1000 - elapsed()), bar = $('#tbar');
+    if (bar) { bar.style.width = (left / (m.limit * 10)) + '%'; bar.className = left < 8000 ? 'low' : ''; var tx = $('#tsec'); if (tx) tx.textContent = Math.ceil(left / 1000) + 's'; }
+    if (left <= 0) { clearInterval(timer); report(false, m.limit * 1000, ''); }
+  }
+  function report(ok, ms, word) {
+    var m = S.M, pts = ok ? Math.max(10, 10 + Math.round(10 * (1 - ms / (m.limit * 1000)))) : 0;
+    S.setIn(['res', String(k), ME], { pts: pts, ms: ms, ok: ok ? 1 : 0, w: word }).catch(function () { toast('Connection hiccup. Retrying...'); });
+  }
+  function typed() { var m = S.M, s = scr(m)[k]; return picked.map(function (i) { return s[i]; }).join(''); }
+  function addLetter(c) {
+    var m = S.M, s = scr(m)[k];
+    for (var j = 0; j < order.length; j++) { var i = order[j]; if (s[i] === c && picked.indexOf(i) < 0) { picked.push(i); return true; } }
+    return false;
+  }
+  function submit() {
+    var m = S.M, w = typed(), need = scr(m)[k].length;
+    if (w.length < need) { tip = 'Use all ' + need + ' letters.'; tipHot = false; shakeSlots(); return render(); }
+    if (!Words.valid.has(w)) { tip = '"' + w + '" is not a word I know. Try another order.'; tipHot = false; shakeSlots(); return render(); }
+    clearInterval(timer); report(true, elapsed(), w);
+  }
+  function shakeSlots() { var e = $('#slots'); if (e) { e.classList.remove('shake'); void e.offsetWidth; e.classList.add('shake'); } }
+  function inPlay() { var m = S.M; return S.active() && m.phase === 'run' && k < m.total && !res(m, k)[ME]; }
+
+  /* ---------- screens ---------- */
+  function bar() {
+    var m = S.M, act = S.active(), o = S.opp(), t = act ? totals(m) : null, h = '';
+    function pill(id, name, sub, sc) { return '<div class="pill ' + Duo.colorOf(id) + '"><div class="av">' + esc((name || '?').charAt(0).toUpperCase()) + '</div><div style="min-width:0"><b>' + esc(name) + '</b><small>' + sub + '</small></div>' + (sc == null ? '' : '<div class="sc">' + sc + '</div>') + '</div>'; }
+    h += pill(ME, Duo.cfg.name + ' (you)', act ? 'round ' + Math.min(k + 1, m.total) + ' of ' + m.total : 'ready', act ? t[ME] : null);
+    if (act) { var oi = oppId(m); h += pill(oi, nm(m, oi), res(m, k)[oi] ? 'finished this word' : 'thinking...', t[oi]); }
+    else if (o) h += pill(o.id, o.name, 'here now', null);
+    else h += '<div class="pill off"><div class="av">?</div><div><b>Waiting</b><small>open the game on their PC</small></div></div>';
+    $('#bar').innerHTML = h;
+    var net = $('#net'); net.className = 'net ' + (S.err ? 'bad' : 'on'); net.lastChild.textContent = S.err ? 'reconnecting' : 'online';
+  }
+  function render() {
+    bar();
+    var st = $('#stage'), m = S.M;
+    if (!Duo.connected()) { st.innerHTML = '<div class="panel"><h2>Not connected</h2><p>Open the lobby and enter your database link and room code first.</p><a class="btn" href="' + esc(Duo.backLink()) + '">Open lobby</a></div>'; return; }
+    if (!S.active()) { st.innerHTML = startHTML(); return; }
+    syncRound();
+    if (k >= m.total) { st.innerHTML = finalHTML(m); return; }
+    var r = res(m, k), oi = oppId(m);
+    if (r[ME] && r[oi]) { st.innerHTML = revealHTML(m, r); scheduleNext(m); return; }
+    if (r[ME]) { st.innerHTML = '<div class="panel"><div class="cat">' + esc(cats(m)[k]) + '</div>' + resultLine(m, r[ME], true) + '<p class="big" style="font-size:20px">Waiting for ' + esc(nm(m, oi)) + '...</p></div>'; return; }
+    st.innerHTML = playHTML(m, r[oi]);
+    tick();
+  }
+  function startHTML() {
+    var o = S.opp();
+    return '<div class="panel"><h2>Unscramble Battle</h2><p>You both get the same scrambled words from different categories (animals, food, space, ocean and more). Rearrange the letters into a real word before the ' + LIMIT + ' seconds run out. A correct word is worth 10 points, plus up to 10 bonus points for being fast. After ' + TOTAL + ' words the higher score wins, and equal scores are a tie. Any real word that uses all the letters counts.</p>' +
+      '<div class="row"><button class="btn" data-act="start" type="button"' + (o ? '' : ' disabled') + '>' + (o ? 'Start with ' + esc(o.name) : 'Waiting for the other player') + '</button>' + (S.joinable() ? '<button class="btn mint" data-act="join" type="button">Join running match</button>' : '') + '</div></div>';
+  }
+  function playHTML(m, oppDone) {
+    var s = scr(m)[k], h = '<div class="panel"><div class="cat">' + esc(cats(m)[k]) + ' &middot; ' + s.length + ' letters</div>';
+    h += '<div class="time" aria-hidden="true"><i id="tbar"></i></div><div class="tip" id="tsec" style="font-size:18px">' + m.limit + 's</div>';
+    var t = typed();
+    h += '<div class="slots" id="slots">' + s.split('').map(function (_, i) { return '<div class="slot' + (t[i] ? ' f' : '') + '">' + (t[i] || '') + '</div>'; }).join('') + '</div>';
+    h += '<div class="tiles">' + order.map(function (i) { return '<button class="tile' + (picked.indexOf(i) > -1 ? ' used' : '') + '" data-t="' + i + '" type="button">' + s[i] + '</button>'; }).join('') + '</div>';
+    h += '<div class="tip' + (tipHot || oppDone ? ' hot' : '') + '">' + (oppDone ? esc(nm(m, oppId(m))) + ' already finished! ' : '') + esc(tip) + '</div>';
+    h += '<div class="row" style="justify-content:center"><button class="btn alt sm" data-act="back" type="button">Undo</button><button class="btn alt sm" data-act="clear" type="button">Clear</button><button class="btn alt sm" data-act="shuf" type="button">Shuffle</button><button class="btn" data-act="go" type="button">Submit</button></div></div>';
+    return h;
+  }
+  function resultLine(m, r, mine) {
+    return '<div class="banner ' + (r.ok ? 'win' : 'lose') + '">' + (mine ? 'You' : esc('')) + (r.ok ? ' solved it with "' + esc(r.w) + '" (+' + r.pts + ')' : ' ran out of time') + '</div>';
+  }
+  function revealHTML(m, r) {
+    var oi = oppId(m), w = words(m)[k];
+    function line(id) { var x = r[id]; return '<div class="rc"><div>' + esc(id === ME ? 'You' : nm(m, id)) + '<small>' + (x.ok ? '"' + esc(x.w) + '" in ' + (x.ms / 1000).toFixed(1) + 's' : 'no answer') + '</small></div><div></div><div class="p ' + Duo.colorOf(id) + '">+' + x.pts + '</div></div>'; }
+    return '<div class="panel"><div class="cat">' + esc(cats(m)[k]) + '</div><div class="big">' + esc(scr(m)[k].toUpperCase()) + ' &rarr; ' + esc(w.toUpperCase()) + '</div><div class="recap">' + line(ME) + line(oi) + '</div><p class="muted" style="text-align:center">' + (k + 1 < m.total ? 'Next word coming up...' : 'Final scores coming up...') + '</p></div>';
+  }
+  function scheduleNext(m) {
+    if (revealK === k) return; revealK = k; clearTimeout(revealT);
+    revealT = setTimeout(function () { k++; if (k < m.total) beginRound(); render(); }, 3800);
+  }
+  function finalHTML(m) {
+    var t = totals(m), oi = oppId(m), a = t[ME], b = t[oi], cls = a === b ? 'tie' : (a > b ? 'win' : 'lose');
+    var txt = a === b ? 'It is a tie!' : (a > b ? 'You win!' : esc(nm(m, oi)) + ' wins this one.');
+    if (a > b && !awarded[m.id]) { awarded[m.id] = true; Duo.award('unscramble_' + m.id, 'unscramble').catch(function () { awarded[m.id] = false; }); }
+    var rows = '';
+    for (var i = 0; i < m.total; i++) { var r = res(m, i); rows += '<div class="rc"><div>' + esc(words(m)[i]) + '<small>' + esc(cats(m)[i]) + '</small></div><div class="p ' + Duo.colorOf(ME) + '">' + ((r[ME] || {}).pts || 0) + '</div><div class="p ' + Duo.colorOf(oi) + '">' + ((r[oi] || {}).pts || 0) + '</div></div>'; }
+    return '<div class="panel"><h2>Final result</h2><div class="banner ' + cls + '">' + txt + '</div><div class="big">' + a + ' &ndash; ' + b + '</div><div class="recap">' + rows + '</div><div class="row" style="justify-content:center"><button class="btn" data-act="start" type="button"' + (S.opp() ? '' : ' disabled') + '>Play again</button><button class="btn alt" data-act="leave" type="button">Close</button></div></div>';
+  }
+
+  /* ---------- input ---------- */
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-act],[data-t]'); if (!t) return;
+    if (t.dataset.t !== undefined) { if (!inPlay()) return; var i = Number(t.dataset.t), at = picked.indexOf(i); if (at > -1) picked.splice(at, 1); else picked.push(i); tip = ''; return render(); }
+    var a = t.dataset.act;
+    if (a === 'start') { curId = null; startMatch(); } else if (a === 'join') S.join(); else if (a === 'leave') S.leave();
+    else if (!inPlay()) return;
+    else if (a === 'back') { picked.pop(); render(); } else if (a === 'clear') { picked = []; render(); }
+    else if (a === 'shuf') { order = shuffle(order); render(); } else if (a === 'go') submit();
+  });
+  document.addEventListener('keydown', function (e) {
+    var tag = (e.target && e.target.tagName) || '';
+    if (e.key === 'Backspace' && !/^(INPUT|TEXTAREA)$/.test(tag) && !(e.target && e.target.isContentEditable)) e.preventDefault();
+    if (!inPlay() || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Enter') { e.preventDefault(); submit(); }
+    else if (e.key === 'Backspace') { e.preventDefault(); picked.pop(); tip = ''; render(); }
+    else if (/^[a-zA-Z]$/.test(e.key)) { if (addLetter(e.key.toLowerCase())) { tip = ''; render(); } }
+  });
+
+  S = Duo.session(GID, function (why) { if (!S) return; render(); });
+  render();
+})();
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

@@ -8,3 +8,12 @@
    add `ALLOWED_UIDS` = `uid1,uid2`, then redeploy.
 4. **Hide the code.** GitHub > repository Settings > Change visibility > Private.
    Vercel keeps deploying from a private repository.
+
+## The Play tab (Duo Arcade)
+
+1. Firebase console > Build > Realtime Database > Create database. Start in **locked mode**.
+2. Copy the database URL from the top of the Data tab into `RTDB_URL` in `src/components/Pages/PlayTab.jsx`.
+3. Put both user IDs into `database.rules.json`, then paste that file into Realtime Database > Rules and publish.
+4. To check: in a private window open `<database URL>/rooms/ourstory/lobby.json`. It must say "Permission denied".
+
+The arcade only works inside the app, after signing in.

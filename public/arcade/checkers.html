@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Checkers</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+.cnt { text-align: center; font: 800 14px var(--ui); color: var(--muted); }
+.ck { display: grid; grid-template-columns: repeat(8, 1fr); max-width: 440px; margin: 10px auto; width: 100%; border: 4px solid var(--ink); border-radius: 12px; overflow: hidden; box-shadow: var(--pop); }
+.ks { aspect-ratio: 1; border: 0; padding: 0; background: #f5deb3; display: grid; place-items: center; position: relative; cursor: default; }
+.ks.d { background: #b87a4b; } .ks.go { cursor: pointer; } .ks.dest { background: #d9a066; } .ks.dest::after { content: ""; width: 28%; height: 28%; border-radius: 50%; background: rgba(255,255,255,.7); }
+.ks.pick { box-shadow: inset 0 0 0 4px var(--sun); } .ks.last { box-shadow: inset 0 0 0 3px rgba(29,26,22,.4); }
+.pc { width: 78%; height: 78%; border-radius: 50%; border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink); position: relative; }
+.pc.k::after { content: ""; position: absolute; inset: 22%; border-radius: 50%; border: 3px solid rgba(255,255,255,.85); background: rgba(255,255,255,.25); }
+.pc.mv { animation: kmv .3s ease-out; } @keyframes kmv { from { transform: scale(1.25); } to { transform: none; } }
+.sc { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 6px; }
+.sc span { display: inline-flex; align-items: center; gap: 8px; border: 2px solid var(--ink); border-radius: 999px; background: var(--card); padding: 4px 14px 4px 6px; font: 800 15px var(--ui); } .sc i { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--ink); }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Checkers</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script src="arc.js"></script>
+<script>
+(function () {
+  var NOCAP = 40;
+  function owner(v) { return v ? (v <= 2 ? 0 : 1) : -1; }
+  function start() { var b = []; for (var i = 0; i < 64; i++) { var r = Math.floor(i / 8), c = i % 8; b.push((r + c) % 2 === 1 ? (r < 3 ? 3 : r > 4 ? 1 : 0) : 0); } return b; }
+  function dirs(v) { var p = owner(v), king = v === 2 || v === 4, o = []; if (king || p === 0) o.push([-1, -1], [-1, 1]); if (king || p === 1) o.push([1, -1], [1, 1]); return o; }
+  function inb(r, c) { return r >= 0 && r < 8 && c >= 0 && c < 8; }
+  function jumps(b, sq, v, caps, path, out) {
+    var r = Math.floor(sq / 8), c = sq % 8, p = owner(v), any = false;
+    dirs(v).forEach(function (d) { var mr = r + d[0], mc = c + d[1], lr = r + 2 * d[0], lc = c + 2 * d[1]; if (!inb(lr, lc)) return;
+      var mid = mr * 8 + mc, land = lr * 8 + lc; if (owner(b[mid]) !== 1 - p || caps.indexOf(mid) >= 0 || b[land] !== 0) return; any = true;
+      var np = path.concat(land), nc = caps.concat(mid), king = v === 2 || v === 4, promo = !king && ((p === 0 && lr === 0) || (p === 1 && lr === 7));
+      if (promo) out.push({ path: np, caps: nc }); else jumps(b, land, v, nc, np, out); });
+    if (!any && path.length > 1) out.push({ path: path, caps: caps });
+  }
+  function legal(b, p) {
+    var caps = [], simple = [];
+    for (var sq = 0; sq < 64; sq++) { var v = b[sq]; if (owner(v) !== p) continue; var b2 = b.slice(); b2[sq] = 0; jumps(b2, sq, v, [], [sq], caps);
+      var r = Math.floor(sq / 8), c = sq % 8; dirs(v).forEach(function (d) { var rr = r + d[0], cc = c + d[1]; if (inb(rr, cc) && b[rr * 8 + cc] === 0) simple.push({ path: [sq, rr * 8 + cc], caps: [] }); }); }
+    return caps.length ? caps : simple;
+  }
+  function apply(b, path) {
+    var v = b[path[0]], p = owner(v), end = path[path.length - 1], er = Math.floor(end / 8), cap = false;
+    b[path[0]] = 0;
+    for (var i = 1; i < path.length; i++) { var a = path[i - 1], z = path[i]; if (Math.abs(Math.floor(z / 8) - Math.floor(a / 8)) === 2) { b[(a + z) / 2] = 0; cap = true; } }
+    if (v === 1 && er === 0) v = 2; if (v === 3 && er === 7) v = 4; b[end] = v;
+    return { cap: cap, man: v === 1 || v === 3 };
+  }
+  function parse(m) { return m.moves ? String(m.moves).split(',').map(function (x) { return x.split('>').map(Number); }) : []; }
+  function replay(mv) {
+    var b = start(), turn = 0, quiet = 0, last = null;
+    mv.forEach(function (path) { var r = apply(b, path); quiet = (r.cap || r.man) ? 0 : quiet + 1; last = path; turn = 1 - turn; });
+    var L = legal(b, turn), over = !L.length || quiet >= NOCAP;
+    return { b: b, turn: turn, L: L, last: last, over: over, draw: L.length > 0 && quiet >= NOCAP, loser: L.length ? -1 : turn, n0: b.filter(function (v) { return owner(v) === 0; }).length, n1: b.filter(function (v) { return owner(v) === 1; }).length };
+  }
+  var loc = { sel: -1, path: [], mid: '' };
+  window.__ck = { replay: replay, legal: legal };
+  Arc.run({
+    gid: 'checkers', title: 'Checkers',
+    intro: 'Move diagonally forward on the dark squares. <b>Jumping over a piece captures it, and a jump is compulsory</b>; keep tapping squares to chain jumps. Reach the far row to become a king that moves both ways. You win when your friend has no move left. After 40 quiet moves (no capture, no man moved) it is a draw. The player who starts alternates when you press Play again.',
+    start: function () { return { moves: '' }; },
+    label: function (m, id, X) { var s = replay(parse(m)); if (s.over) return 'game over'; return X.pl(m)[s.turn] === id ? 'their turn' : 'waiting'; },
+    onNew: function () { loc = { sel: -1, path: [], mid: '' }; },
+    view: function (m, X) {
+      var mv = parse(m), s = replay(mv), P = X.pl(m), cols = [X.color(P[0]), X.color(P[1])], me = P.indexOf(X.ME), mine = !s.over && s.turn === me;
+      var key = mv.length + ':' + m.id; if (loc.mid !== key) loc = { sel: -1, path: [], mid: key };
+      var dest = {}, movable = {};
+      if (mine) { s.L.forEach(function (mvv) { movable[mvv.path[0]] = 1; if (loc.sel >= 0 && loc.path.length < mvv.path.length && loc.path.every(function (q, i) { return mvv.path[i] === q; })) dest[mvv.path[loc.path.length]] = 1; }); }
+      var lastSq = {}; if (s.last) s.last.forEach(function (q) { lastSq[q] = 1; });
+      var h = '<div class="cnt">' + (s.over ? 'Game over' : mine ? (loc.sel >= 0 ? 'Tap a highlighted square' : 'Your turn: tap a piece' + (s.L[0] && s.L[0].caps.length ? ' (you must jump)' : '')) : X.esc(X.nm(m, P[s.turn])) + ' is thinking...') + '</div><div class="ck">';
+      var order = []; for (var k = 0; k < 64; k++) order.push(me === 1 ? 63 - k : k);
+      order.forEach(function (i) { var r = Math.floor(i / 8), c = i % 8, dk = (r + c) % 2 === 1, v = s.b[i], ok = mine && (dest[i] || (movable[i] && loc.sel < 0) || (movable[i] && loc.sel >= 0));
+        h += '<button class="ks' + (dk ? ' d' : '') + (dest[i] ? ' dest' : '') + (loc.sel === i ? ' pick' : '') + (lastSq[i] && !dest[i] ? ' last' : '') + (ok ? ' go' : '') + '" type="button"' + (ok ? ' data-act="sq" data-i="' + i + '"' : ' disabled') + ' aria-label="Square ' + (i + 1) + '">' + (v ? '<span class="pc' + (v === 2 || v === 4 ? ' k' : '') + (s.last && s.last[s.last.length - 1] === i ? ' mv' : '') + '" style="background:' + cols[owner(v)] + '"></span>' : '') + '</button>'; });
+      h += '</div><div class="sc"><span><i style="background:' + cols[0] + '"></i>' + X.esc(X.nm(m, P[0])) + ' ' + s.n0 + '</span><span><i style="background:' + cols[1] + '"></i>' + X.esc(X.nm(m, P[1])) + ' ' + s.n1 + '</span></div>';
+      if (s.over) h += X.finish(m, s.draw ? 0 : s.loser === 1 - me ? 1 : 0, s.draw ? 0 : s.loser === me ? 1 : 0, s.draw ? 'Draw: 40 quiet moves.' : '');
+      return { sig: mv.length + '|' + loc.sel + '|' + loc.path.join('.'), html: h, noLeave: s.over };
+    },
+    click: function (a, t, m, X) {
+      if (a !== 'sq') return; var mv = parse(m), s = replay(mv); if (s.over || X.pl(m)[s.turn] !== X.ME) return; var i = Number(t.dataset.i);
+      if (loc.sel >= 0) {
+        var pre = loc.path, cand = s.L.filter(function (q) { return pre.every(function (z, k) { return q.path[k] === z; }); });
+        var nxt = cand.filter(function (q) { return q.path.length > pre.length && q.path[pre.length] === i; });
+        if (nxt.length) { var np = pre.concat(i), full = nxt.filter(function (q) { return q.path.length === np.length; });
+          if (full.length) { mv.push(np); X.patch({ moves: mv.map(function (p) { return p.join('>'); }).join(',') }); loc = { sel: -1, path: [], mid: '' }; return; }
+          loc.path = np; return X.rerender(); }
+      }
+      if (s.L.some(function (q) { return q.path[0] === i; }) && loc.sel !== i) { loc.sel = i; loc.path = [i]; } else { loc.sel = -1; loc.path = []; }
+      X.rerender();
+    }
+  });
+})();
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

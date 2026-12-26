@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ludo</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+svg.board { width: 100%; max-width: 460px; display: block; margin: 0 auto; touch-action: manipulation; }
+.pc { cursor: default; }
+.pc.go { cursor: pointer; animation: pulse .8s ease-in-out infinite alternate; }
+@keyframes pulse { from { transform: scale(1); } to { transform: scale(1.18); } }
+.pc.go { transform-box: fill-box; transform-origin: center; }
+.dice { font-size: 64px; line-height: 1; text-align: center; }
+.log { text-align: center; color: var(--muted); font-weight: 800; min-height: 20px; }
+.info { display: flex; justify-content: center; gap: 18px; flex-wrap: wrap; font: 800 14px var(--ui); color: var(--muted); }
+.info b { color: var(--ink); }
+.dice { animation: droll .55s cubic-bezier(.3,1.4,.5,1); display: block; }
+@keyframes droll { 0% { transform: rotate(-360deg) scale(.3); opacity: 0; } 70% { transform: rotate(12deg) scale(1.15); opacity: 1; } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .c, .c::after, .uc, .peg, .dice { animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Ludo</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script>
+(function () {
+  var $ = function (s) { return document.querySelector(s); };
+  var GID = 'ludo', ME = Duo.pid, DICE = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+  var FIN = 56, SAFE = [0, 8, 13, 21, 26, 34, 39, 47], START = [0, 26];
+  var S, awarded = {}, lastSig = '', msg = '';
+  var COLORS = { blue: '#4d96ff', pink: '#ff7eb6' };
+  $('#back').href = Duo.backLink();
+  function esc(t) { return Duo.esc(t); }
+  function pl(m) { return String(m.players).split(','); }
+  function oppOf(m, id) { return pl(m).filter(function (x) { return x !== (id || ME); })[0]; }
+  function nm(m, id) { return (m.names && m.names[id]) || 'Player'; }
+  function pcs(m, id) { return String((m.pc && m.pc[id]) || '-1,-1,-1,-1').split(',').map(Number); }
+
+  /* ---- track: 52 cells clockwise on a 15x15 grid, index 0 = (row 6, col 1) ---- */
+  var TRACK = (function () {
+    var t = [], i;
+    for (i = 1; i <= 5; i++) t.push([6, i]);
+    for (i = 5; i >= 0; i--) t.push([i, 6]);
+    t.push([0, 7], [0, 8]);
+    for (i = 1; i <= 5; i++) t.push([i, 8]);
+    for (i = 9; i <= 14; i++) t.push([6, i]);
+    t.push([7, 14], [8, 14]);
+    for (i = 13; i >= 9; i--) t.push([8, i]);
+    for (i = 9; i <= 14; i++) t.push([i, 8]);
+    t.push([14, 7], [14, 6]);
+    for (i = 13; i >= 9; i--) t.push([i, 6]);
+    for (i = 5; i >= 0; i--) t.push([8, i]);
+    t.push([7, 0], [6, 0]);
+    return t;
+  })();
+  var YARD = [[[1, 1], [1, 3], [3, 1], [3, 3]], [[10, 10], [10, 12], [12, 10], [12, 12]]];
+  function trackIdx(who, p) { return (START[who] + p) % 52; }
+  function cellOf(who, p, k, finIdx) {
+    if (p < 0) return { r: YARD[who][k][0] + .5, c: YARD[who][k][1] + .5 };
+    if (p <= 50) { var t = TRACK[trackIdx(who, p)]; return { r: t[0] + .5, c: t[1] + .5 }; }
+    if (p <= 55) return { r: 7.5, c: (who === 0 ? p - 50 : 64 - p) + .5 };
+    return { r: 7.5 + (finIdx - 1.5) * .35, c: who === 0 ? 6.9 : 8.1 };
+  }
+
+  /* ---- rules ---- */
+  function movable(list, d) {
+    var out = [], seenBase = false;
+    list.forEach(function (p, i) {
+      if (p === -1) { if (d === 6 && !seenBase) { out.push(i); seenBase = true; } }
+      else if (p < FIN && p + d <= FIN) out.push(i);
+    });
+    return out;
+  }
+  /* moves piece k of player `who`; lists = [listA, listB]; returns {lists, captured, home} */
+  function applyMove(lists, who, k, d) {
+    var mine = lists[who].slice(), oth = lists[1 - who].slice(), p = mine[k], np = p === -1 ? 0 : p + d, cap = false;
+    mine[k] = np;
+    if (np <= 50) {
+      var ti = trackIdx(who, np);
+      if (SAFE.indexOf(ti) < 0) {
+        var at = [];
+        oth.forEach(function (q, j) { if (q >= 0 && q <= 50 && trackIdx(1 - who, q) === ti) at.push(j); });
+        if (at.length === 1) { oth[at[0]] = -1; cap = true; }
+      }
+    }
+    var out = []; out[who] = mine; out[1 - who] = oth;
+    return { lists: out, captured: cap, home: np === FIN, won: mine.every(function (x) { return x === FIN; }) };
+  }
+  window.__ludo = { movable: movable, applyMove: applyMove, TRACK: TRACK, SAFE: SAFE };
+
+  function bar() {
+    var m = S.M, act = S.active(), o = S.opp(), h = '';
+    function pill(id, name, sub) { return '<div class="pill ' + Duo.colorOf(id) + '"><div class="av">' + esc((name || '?').charAt(0).toUpperCase()) + '</div><div style="min-width:0"><b>' + esc(name) + '</b><small>' + sub + '</small></div></div>'; }
+    function home(id) { return pcs(m, id).filter(function (x) { return x === FIN; }).length + '/4 home'; }
+    h += pill(ME, Duo.cfg.name + ' (you)', act ? home(ME) : 'ready');
+    if (act) { var oi = oppOf(m); h += pill(oi, nm(m, oi), home(oi)); }
+    else if (o) h += pill(o.id, o.name, 'here now');
+    else h += '<div class="pill off"><div class="av">?</div><div><b>Waiting</b><small>open the game on their PC</small></div></div>';
+    $('#bar').innerHTML = h;
+    var net = $('#net'); net.className = 'net ' + (S.err ? 'bad' : 'on'); net.lastChild.textContent = S.err ? 'reconnecting' : 'online';
+  }
+  function boardSVG(m, goSet) {
+    var ids = pl(m), s = '<svg class="board" viewBox="0 0 15 15" role="img" aria-label="Ludo board"><rect x="0" y="0" width="15" height="15" rx=".6" fill="#fff4e0" stroke="#2d1b4e" stroke-width=".12"/>';
+    var colA = COLORS[Duo.colorOf(ids[0])] || COLORS.blue, colB = COLORS[Duo.colorOf(ids[1])] || COLORS.pink, cols = [colA, colB];
+    s += '<rect x=".3" y=".3" width="5.4" height="5.4" rx=".5" fill="' + colA + '" opacity=".35" stroke="#2d1b4e" stroke-width=".1"/><rect x="9.3" y="9.3" width="5.4" height="5.4" rx=".5" fill="' + colB + '" opacity=".35" stroke="#2d1b4e" stroke-width=".1"/>';
+    s += '<rect x=".3" y="9.3" width="5.4" height="5.4" rx=".5" fill="#e8e0f5" stroke="#2d1b4e" stroke-width=".1" opacity=".6"/><rect x="9.3" y=".3" width="5.4" height="5.4" rx=".5" fill="#e8e0f5" stroke="#2d1b4e" stroke-width=".1" opacity=".6"/>';
+    YARD.forEach(function (y, w) { y.forEach(function (c) { s += '<circle cx="' + (c[1] + .5) + '" cy="' + (c[0] + .5) + '" r=".55" fill="#fff" stroke="#2d1b4e" stroke-width=".08"/>'; }); });
+    TRACK.forEach(function (t, i) {
+      var fill = '#fff', star = SAFE.indexOf(i) >= 0;
+      if (i === 0) fill = colA; if (i === 26) fill = colB;
+      s += '<rect x="' + t[1] + '" y="' + t[0] + '" width="1" height="1" fill="' + fill + '" stroke="#2d1b4e" stroke-width=".07"/>' + (star ? '<text x="' + (t[1] + .5) + '" y="' + (t[0] + .72) + '" font-size=".7" text-anchor="middle" fill="' + (i === 0 || i === 26 ? '#fff' : '#2d1b4e') + '">★</text>' : '');
+    });
+    for (var k = 1; k <= 5; k++) { s += '<rect x="' + k + '" y="7" width="1" height="1" fill="' + colA + '" opacity=".6" stroke="#2d1b4e" stroke-width=".07"/><rect x="' + (14 - k) + '" y="7" width="1" height="1" fill="' + colB + '" opacity=".6" stroke="#2d1b4e" stroke-width=".07"/>'; }
+    s += '<polygon points="6,6 9,6 9,9 6,9" fill="#ffc93c" stroke="#2d1b4e" stroke-width=".08"/><polygon points="6,6 7.5,7.5 6,9" fill="' + colA + '" stroke="#2d1b4e" stroke-width=".05"/><polygon points="9,6 7.5,7.5 9,9" fill="' + colB + '" stroke="#2d1b4e" stroke-width=".05"/>';
+    // pieces
+    var slots = {};
+    ids.forEach(function (id, w) {
+      var list = pcs(m, id), fin = 0;
+      list.forEach(function (p, k) {
+        var pos = cellOf(w, p, k, p === FIN ? fin++ : 0), key = p >= 0 && p <= 50 ? 't' + trackIdx(w, p) : p >= 0 && p < FIN ? 'h' + w + p : '', off = 0;
+        if (key) { slots[key] = (slots[key] || 0) + 1; off = slots[key] - 1; }
+        var go = id === ME && goSet.indexOf(k) >= 0;
+        s += '<g class="pc' + (go ? ' go' : '') + '" ' + (go ? 'data-pc="' + k + '" tabindex="0" role="button" aria-label="Move piece ' + (k + 1) + '"' : '') + '><circle cx="' + (pos.c + off * .18) + '" cy="' + (pos.r - off * .18) + '" r=".42" fill="' + cols[w] + '" stroke="#2d1b4e" stroke-width=".12"/><text x="' + (pos.c + off * .18) + '" y="' + (pos.r - off * .18 + .17) + '" font-size=".5" font-weight="800" text-anchor="middle" fill="#fff" stroke="#2d1b4e" stroke-width=".04">' + (k + 1) + '</text></g>';
+      });
+    });
+    return s + '</svg>';
+  }
+  function render() {
+    bar();
+    var st = $('#stage'), m = S.M;
+    if (!Duo.connected()) { st.innerHTML = '<div class="panel"><h2>Not connected</h2><p>Open the lobby and enter your database link and room code first.</p><a class="btn" href="' + esc(Duo.backLink()) + '">Open lobby</a></div>'; return; }
+    if (!S.active()) {
+      var o = S.opp(); lastSig = '';
+      st.innerHTML = '<div class="panel"><h2>Ludo</h2><p>Four pieces each. Roll a <b>6</b> to bring a piece out, then race it around the board and up your colored home lane to the center. Land on a single rival piece to send it back to its yard (not on a ★ safe square, and two pieces together are safe). You roll again after a 6, a capture, or a piece reaching home. Three 6s in a row lose your turn. You need the exact number to reach the center. First to bring all four home wins.</p><div class="row"><button class="btn" data-act="start" type="button"' + (o ? '' : ' disabled') + '>' + (o ? 'Start with ' + esc(o.name) : 'Waiting for the other player') + '</button>' + (S.joinable() ? '<button class="btn mint" data-act="join" type="button">Join running match</button>' : '') + '</div></div>'; return;
+    }
+    var oi = oppOf(m), mt = m.turn === ME && m.phase === 'play', d = Number(m.dice || 0), goSet = mt && d ? movable(pcs(m, ME), d) : [];
+    var sig = [m.id, m.phase, m.turn, d, m.rl, m.pc && m.pc[ME], m.pc && m.pc[oi], m.lg, msg].join('|');
+    if (sig === lastSig) return; lastSig = sig;
+    var h = '<div class="panel">';
+    if (m.phase === 'done') {
+      var won = m.winner === ME; if (won && !awarded[m.id]) { awarded[m.id] = true; Duo.award('ludo_' + m.id, 'ludo').catch(function () { awarded[m.id] = false; }); }
+      h += '<h2>Game over</h2><div class="banner ' + (won ? 'win' : 'lose') + '">' + (won ? 'All four pieces home. You win!' : esc(nm(m, m.winner)) + ' got all four home.') + '</div>';
+    }
+    var last = Number(m.rl || 0);
+    h += '<div class="log">' + esc(m.lg || '') + '</div>';
+    if (last) h += '<div class="dice" aria-label="Last roll ' + last + '">' + DICE[last - 1] + '</div>';
+    h += boardSVG(m, goSet);
+    if (m.phase === 'play') {
+      if (mt && !d) h += '<div class="row" style="justify-content:center"><button class="btn sun" data-act="roll" type="button">Roll the dice</button></div>';
+      else if (mt && d) h += '<p style="text-align:center;font-weight:800;margin:4px">You rolled ' + d + '. Tap a glowing piece to move it.</p>';
+      else h += '<p class="muted" style="text-align:center">Waiting for ' + esc(nm(m, oi)) + '...</p>';
+    }
+    h += '<p class="msg bad" style="text-align:center">' + esc(msg) + '</p><div class="row" style="justify-content:center">' + (m.phase === 'done' ? '<button class="btn" data-act="start" type="button"' + (S.opp() ? '' : ' disabled') + '>Play again</button><button class="btn alt" data-act="leave" type="button">Close</button>' : '<button class="btn alt sm" data-act="leave" type="button">Leave match</button>') + '</div></div>';
+    st.innerHTML = h;
+  }
+  function send(p) { msg = ''; lastSig = ''; S.patch(p).catch(function () { msg = 'Could not send. Try again.'; lastSig = ''; render(); }); }
+  function startMatch() {
+    var o = S.opp(); if (!o) return; var names = {}, pc = {}; names[ME] = Duo.cfg.name; names[o.id] = o.name; pc[ME] = '-1,-1,-1,-1'; pc[o.id] = '-1,-1,-1,-1'; lastSig = '';
+    S.start({ id: Duo.uid(), players: ME + ',' + o.id, names: names, phase: 'play', turn: ME, dice: 0, rl: 0, sx: 0, pc: pc, winner: '', lg: Duo.cfg.name + ' rolls first.' }).catch(function () { alert('Could not start. Check the connection.'); });
+  }
+  function roll(m) {
+    var d = 1 + Math.floor(Math.random() * 6), sx = d === 6 ? Number(m.sx || 0) + 1 : 0, oi = oppOf(m), who = nm(m, ME);
+    if (sx >= 3) return send({ rl: d, dice: 0, sx: 0, turn: oi, lg: who + ' rolled three 6s in a row. Turn lost.' });
+    if (!movable(pcs(m, ME), d).length) return send({ rl: d, dice: 0, sx: 0, turn: oi, lg: who + ' rolled ' + d + ': no move.' });
+    send({ rl: d, dice: d, sx: sx, lg: who + ' rolled ' + d + '.' });
+  }
+  function move(m, k) {
+    var d = Number(m.dice || 0), ids = pl(m), w = ids.indexOf(ME); if (!d || movable(pcs(m, ME), d).indexOf(k) < 0) return;
+    var lists = []; lists[w] = pcs(m, ME); lists[1 - w] = pcs(m, oppOf(m));
+    var r = applyMove(lists, w, k, d), pc = {}; pc[ME] = r.lists[w].join(','); pc[oppOf(m)] = r.lists[1 - w].join(',');
+    var extra = d === 6 || r.captured || r.home, who = nm(m, ME), txt = who + ' moved piece ' + (k + 1) + ' (' + d + ')' + (r.captured ? ' and captured a piece!' : r.home ? ' and reached home!' : '.');
+    var p = { pc: pc, dice: 0, lg: txt };
+    if (r.won) { p.phase = 'done'; p.winner = ME; p.lg = who + ' brought all four pieces home!'; }
+    else if (!extra) { p.turn = oppOf(m); p.sx = 0; } else p.lg = txt + ' Roll again.';
+    send(p);
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-act],[data-pc]'); if (!t) return;
+    var a = t.dataset.act;
+    if (a === 'start') return startMatch(); if (a === 'join') { lastSig = ''; return S.join(); }
+    if (!S.active()) return; var m = S.M;
+    if (a === 'leave') { lastSig = ''; return S.leave(); }
+    if (m.phase !== 'play' || m.turn !== ME) return;
+    if (a === 'roll' && !Number(m.dice || 0)) return roll(m);
+    if (t.dataset.pc !== undefined) move(m, Number(t.dataset.pc));
+  });
+  document.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset && e.target.dataset.pc !== undefined) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
+  S = Duo.session(GID, function () { if (!S) return; render(); });
+  render();
+})();
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Guess My Number</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+.qcard { border: 4px solid var(--line); border-radius: 18px; background: var(--sun); box-shadow: var(--pop); padding: 16px; text-align: center; font: 700 clamp(18px, 4.5vw, 24px)/1.3 var(--head); }
+.qcard small { display: block; font: 800 13px var(--ui); margin-top: 8px; color: var(--ink); opacity: .8; }
+.opts { display: grid; gap: 8px; }
+.opt { text-align: left; border: 2px solid var(--line); border-radius: 12px; background: var(--cream); padding: 10px 12px; font: 700 15px var(--ui); cursor: pointer; }
+.opt[aria-pressed=true] { background: var(--mint); box-shadow: var(--lift); transform: translateY(-2px); }
+.log { display: grid; gap: 6px; }
+.log div { display: flex; justify-content: space-between; gap: 10px; border: 2px solid var(--line); border-radius: 10px; background: #fff; padding: 6px 12px; font: 700 15px var(--ui); }
+.log b.y { color: #1e8a4c; } .log b.n { color: #c0392b; }
+.sel { height: 50px; border: 2px solid var(--line); border-radius: 14px; background: var(--cream); padding: 0 10px; font: 700 16px var(--ui); }
+.numbig { font: 700 56px var(--head); text-align: center; }
+.cnt { text-align: center; font: 800 14px var(--ui); color: var(--muted); }
+.big { font: 700 26px var(--head); text-align: center; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Guess My Number</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script>
+(function () {
+  var $ = function (s) { return document.querySelector(s); };
+  var GID = 'number', ME = Duo.pid, MAXQ = 10, MAXG = 3;
+  /* [question (first person, said by the player who picks the number), unit, min, max, step] */
+  var BANK = {
+    'Personal limits': [
+      ['How much caffeine can I drink in one day before I get jittery?', 'mg', 0, 600, 10],
+      ['How many spicy wings can I eat before I give up?', 'wings', 0, 50, 1],
+      ['How many slices of pizza can I eat in one sitting?', 'slices', 1, 20, 1],
+      ['How many push-ups can I do in a row?', 'push-ups', 0, 100, 1],
+      ['How many hours can I stay awake before I get cranky?', 'hours', 4, 48, 1],
+      ['How many episodes can I binge in one sitting?', 'episodes', 1, 20, 1],
+      ['How long can I hold my breath?', 'seconds', 10, 180, 5],
+      ['How many hours can I go without touching my phone?', 'hours', 0, 24, 1],
+      ['How many kilometers can I walk in one go?', 'km', 1, 50, 1],
+      ['How many hours can I study in one session?', 'hours', 1, 12, 1]
+    ],
+    'Preferences': [
+      ['What room temperature do I like best?', '°C', 15, 30, 1],
+      ['How many hours of sleep is perfect for me?', 'hours', 4, 12, 1],
+      ['How many people is my perfect party size?', 'people', 2, 50, 1],
+      ['How many dollars would I pay for the perfect burger?', '$', 3, 50, 1],
+      ['What is my favorite number from 1 to 100?', '', 1, 100, 1],
+      ['How many pets would I love to have?', 'pets', 0, 10, 1],
+      ['How many friends would be on my dream road trip?', 'friends', 1, 10, 1],
+      ['How many spoons of sugar do I like in my tea?', 'spoons', 0, 6, 1]
+    ],
+    'Habits': [
+      ['How many times do I check my phone in an hour?', 'times', 0, 60, 1],
+      ['How many minutes do I need to get ready in the morning?', 'minutes', 5, 120, 5],
+      ['How many glasses of water do I drink on a normal day?', 'glasses', 0, 15, 1],
+      ['How many times do I hit snooze?', 'times', 0, 10, 1],
+      ['At what hour do I usually wake up? (24-hour clock)', 'o\'clock', 0, 23, 1],
+      ['How many hours do I spend on screens every day?', 'hours', 0, 20, 1],
+      ['How many browser tabs do I usually have open?', 'tabs', 1, 100, 1],
+      ['How many messages do I send on a normal day?', 'messages', 0, 500, 10]
+    ],
+    'Hypotheticals': [
+      ['How many years would I want to live if I could choose?', 'years', 50, 200, 5],
+      ['How many dollars would you need to pay me to eat a bug?', '$', 0, 1000, 10],
+      ['How many days could I survive alone on a deserted island?', 'days', 1, 100, 1],
+      ['How many guests would I invite to my dream birthday party?', 'guests', 5, 200, 5],
+      ['How many hours would I wait in line for a free pizza?', 'hours', 0, 12, 1],
+      ['At what age would I want to retire?', 'years old', 30, 80, 1],
+      ['How many hours a day would I work at my dream job?', 'hours', 1, 12, 1]
+    ],
+    'Random challenges': [
+      ['How many jumping jacks can I do in one minute?', 'jumps', 10, 100, 1],
+      ['How many seconds can I stand on one leg with my eyes closed?', 'seconds', 5, 180, 5],
+      ['How many words starting with S can I name in one minute?', 'words', 5, 60, 1],
+      ['How many seconds can I stare without blinking?', 'seconds', 5, 120, 5],
+      ['How many countries can I name in one minute?', 'countries', 5, 100, 1],
+      ['How many grapes can I fit in my mouth at once?', 'grapes', 1, 30, 1],
+      ['How many steps is it from my bed to the front door?', 'steps', 3, 100, 1]
+    ]
+  };
+  var CATS = Object.keys(BANK);
+  var TYPES = [['ge', 'Is it at least...', true], ['le', 'Is it at most...', true], ['ev', 'Is it even?', false], ['m5', 'Is it a multiple of 5?', false], ['m10', 'Is it a multiple of 10?', false]];
+  var S, mid = null, lastSig = '', awarded = {}, msg = '', setup = { rounds: 2 }, busy = false;
+  var ST = { cat: CATS[0], qi: 0, custom: false, ctext: '', cunit: '', clo: '', chi: '', num: '' };
+  $('#back').href = Duo.backLink();
+  function esc(t) { return Duo.esc(t); }
+  function pl(m) { return String(m.players).split(','); }
+  function oppOf(m) { return pl(m).filter(function (x) { return x !== ME; })[0]; }
+  function nm(m, id) { return (m.names && m.names[id]) || 'Player'; }
+  function has(v) { return v !== undefined && v !== null; }
+  function N(m) { return Number(m.rounds); }
+  function setterOf(m, r) { return pl(m)[(r - 1) % 2]; }
+  function rd(m, r) { return (m.rd && m.rd['r' + r]) || null; }
+  function nx(m, r, id) { var a = m.nx && m.nx['r' + r]; return a && has(a[id]); }
+  function roundOf(m, id) { for (var r = 1; r <= N(m); r++) if (!nx(m, r, id)) return r; return N(m) + 1; }
+  function lines(v) { return v ? String(v).split('\n').filter(Boolean) : []; }
+  function stageOf(m, id) {
+    var r = roundOf(m, id); if (r > N(m)) return { r: r, s: 'end' };
+    var d = rd(m, r), isSet = setterOf(m, r) === id;
+    if (!d || !has(d.num)) return { r: r, s: isSet ? 'set' : 'waitset' };
+    if (!has(d.ok)) return { r: r, s: isSet ? 'wait' : 'guess' };
+    return { r: r, s: 'reveal' };
+  }
+  /* The judge: answers a question about the secret number. */
+  function answer(t, x, num) {
+    if (t === 'ge') return num >= x; if (t === 'le') return num <= x;
+    if (t === 'ev') return num % 2 === 0; if (t === 'm5') return num % 5 === 0; return num % 10 === 0;
+  }
+  window.__num = { answer: answer, BANK: BANK };
+  function score(m, id) { var t = 0, r; for (r = 1; r <= N(m); r++) { var d = rd(m, r); if (!d || !has(d.ok)) continue; var set = setterOf(m, r); var gu = pl(m).filter(function (x) { return x !== set; })[0]; if ((Number(d.ok) === 1 && gu === id) || (Number(d.ok) === 0 && set === id)) t++; } return t; }
+  function used(m, id) { var t = 0, r; for (r = 1; r <= N(m); r++) { var d = rd(m, r); if (!d || !has(d.ok)) continue; if (setterOf(m, r) !== id) t += Number(d.nq || 0); } return t; }
+  function label(m, id) {
+    var st = stageOf(m, id);
+    return { set: 'picking a number', waitset: 'waiting for a number', wait: 'being guessed', guess: 'guessing', reveal: 'looking at results', end: 'done' }[st.s] + ' (round ' + Math.min(st.r, N(m)) + ')';
+  }
+  function bar() {
+    var m = S.M, act = S.active(), o = S.opp(), h = '';
+    function pill(id, name, sub, sc) { return '<div class="pill ' + Duo.colorOf(id) + '"><div class="av">' + esc((name || '?').charAt(0).toUpperCase()) + '</div><div style="min-width:0"><b>' + esc(name) + '</b><small>' + sub + '</small></div>' + (sc !== undefined ? '<div class="sc">' + sc + '</div>' : '') + '</div>'; }
+    if (act) { var oi = oppOf(m); h += pill(ME, Duo.cfg.name + ' (you)', label(m, ME), score(m, ME)); h += pill(oi, nm(m, oi), label(m, oi), score(m, oi)); }
+    else {
+      h += pill(ME, Duo.cfg.name + ' (you)', 'ready');
+      if (o) h += pill(o.id, o.name, 'here now'); else h += '<div class="pill off"><div class="av">?</div><div><b>Waiting</b><small>open the game on their PC</small></div></div>';
+    }
+    $('#bar').innerHTML = h;
+    var net = $('#net'); net.className = 'net ' + (S.err ? 'bad' : 'on'); net.lastChild.textContent = S.err ? 'reconnecting' : 'online';
+  }
+  function rangeText(d) { return d.lo + ' to ' + d.hi + (Number(d.st) > 1 ? ' (steps of ' + d.st + ')' : '') + (d.u ? ' ' + d.u : ''); }
+  function curQ() {
+    if (ST.custom) return { q: ST.ctext.trim(), u: ST.cunit.trim(), lo: Number(ST.clo), hi: Number(ST.chi), st: 1, c: 'Custom' };
+    var b = BANK[ST.cat][ST.qi]; return b ? { q: b[0], u: b[1], lo: b[2], hi: b[3], st: b[4], c: ST.cat } : null;
+  }
+  function render() {
+    bar();
+    var st = $('#stage'), m = S.M;
+    if (!Duo.connected()) { st.innerHTML = '<div class="panel"><h2>Not connected</h2><p>Open the lobby and enter your database link and room code first.</p><a class="btn" href="' + esc(Duo.backLink()) + '">Open lobby</a></div>'; return; }
+    if (!S.active()) {
+      var o = S.opp(); lastSig = '';
+      st.innerHTML = '<div class="panel"><h2>Guess My Number</h2><p>One of you secretly picks a number that answers a question about themselves, like <i>"How much caffeine can I drink in one day?"</i> (say 200 mg). The other asks up to ' + MAXQ + ' yes/no questions (like "Is it at least 150?"), then makes up to ' + MAXG + ' guesses. Find it: point to the guesser. Miss it: point to the picker. Roles swap every round.</p>' +
+        '<div><b style="font-size:14px">Rounds</b><div class="seg" style="margin-top:6px">' + [2, 4, 6].map(function (x) { return '<button type="button" data-rounds="' + x + '" aria-pressed="' + (setup.rounds === x) + '">' + x + '</button>'; }).join('') + '</div></div>' +
+        '<div class="row"><button class="btn" data-act="start" type="button"' + (o ? '' : ' disabled') + '>' + (o ? 'Start with ' + esc(o.name) : 'Waiting for the other player') + '</button>' + (S.joinable() ? '<button class="btn mint" data-act="join" type="button">Join running match</button>' : '') + '</div></div>'; return;
+    }
+    if (m.id !== mid) { mid = m.id; msg = ''; ST.num = ''; }
+    var me = stageOf(m, ME), oi = oppOf(m), r = me.r, d = rd(m, r), aq = d ? lines(d.aq) : [], gs = d ? lines(d.gs) : [];
+    var sig = [m.id, r, me.s, aq.length, gs.length, msg, busy, me.s === 'set' ? ST.cat + ST.qi + ST.custom : '', me.s === 'end' ? score(m, ME) + '-' + score(m, oi) + stageOf(m, oi).s : '', d && has(d.ok) ? 1 : 0].join('|');
+    if (sig === lastSig) return; lastSig = sig;
+    var h = '<div class="panel">', setName = nm(m, setterOf(m, r));
+    if (me.s === 'set') {
+      var q = curQ();
+      h += '<div class="cnt">Round ' + r + ' of ' + N(m) + ' &middot; you pick the number</div><h2>Choose a question about you</h2>';
+      h += '<div class="seg" style="flex-wrap:wrap">' + CATS.map(function (c) { return '<button type="button" data-cat="' + esc(c) + '" aria-pressed="' + (!ST.custom && ST.cat === c) + '" style="min-width:45%">' + esc(c) + '</button>'; }).join('') + '<button type="button" data-cat="__custom" aria-pressed="' + ST.custom + '" style="min-width:45%">Write my own</button></div>';
+      if (!ST.custom) h += '<div class="opts">' + BANK[ST.cat].map(function (b, i) { return '<button class="opt" type="button" data-qi="' + i + '" aria-pressed="' + (ST.qi === i) + '">' + esc(b[0]) + '</button>'; }).join('') + '</div>';
+      else h += '<input class="field" id="ctext" maxlength="120" placeholder="Your question (about you)" value="' + esc(ST.ctext) + '"><div class="row"><input class="field" id="cunit" maxlength="12" placeholder="Unit (optional)" value="' + esc(ST.cunit) + '" style="flex:1"><input class="field" id="clo" type="number" placeholder="Min" value="' + esc(ST.clo) + '" style="flex:1"><input class="field" id="chi" type="number" placeholder="Max" value="' + esc(ST.chi) + '" style="flex:1"></div>';
+      h += '<div class="qcard">' + (q && q.q ? esc(q.q) : 'Pick a question above') + (q && q.q && has(q.lo) && q.hi > q.lo ? '<small>Pick from ' + esc(rangeText({ lo: q.lo, hi: q.hi, st: q.st, u: q.u })) + '</small>' : '') + '</div>';
+      h += '<input class="field" id="numin" type="number" inputmode="numeric" placeholder="Your secret number" value="' + esc(ST.num) + '"><p class="msg bad">' + esc(msg) + '</p><div class="row"><button class="btn" data-act="lock" type="button">Lock it in</button></div>';
+    } else if (me.s === 'waitset') {
+      h += '<div class="cnt">Round ' + r + ' of ' + N(m) + '</div><h2>' + esc(setName) + ' is picking a question and a secret number...</h2>';
+    } else if (me.s === 'guess') {
+      var qleft = MAXQ - aq.length, gleft = MAXG - gs.length;
+      h += '<div class="cnt">Round ' + r + ' of ' + N(m) + ' &middot; ' + esc(setName) + ' picked a number</div><div class="qcard">"' + esc(d.q) + '"<small>The answer is a whole number from ' + esc(rangeText(d)) + '</small></div>';
+      h += '<div class="cnt">' + qleft + ' question' + (qleft === 1 ? '' : 's') + ' left &middot; ' + gleft + ' guess' + (gleft === 1 ? '' : 'es') + ' left</div>';
+      if (aq.length) h += '<div class="log">' + aq.map(function (l) { var p = l.split('|'); return '<div><span>' + esc(askText(p[0], p[1])) + '</span><b class="' + (p[2] === 'Y' ? 'y' : 'n') + '">' + (p[2] === 'Y' ? 'Yes' : 'No') + '</b></div>'; }).join('') + '</div>';
+      h += '<form id="aform" class="row" style="flex-wrap:nowrap"><select class="sel" id="atype">' + TYPES.map(function (t) { return '<option value="' + t[0] + '">' + t[1] + '</option>'; }).join('') + '</select><input class="field" id="ax" type="number" inputmode="numeric" placeholder="number" style="flex:1;min-width:0"><button class="btn sun" type="submit"' + (qleft <= 0 ? ' disabled' : '') + '>Ask</button></form>';
+      if (gs.length) h += '<div class="log">' + gs.map(function (g) { return '<div><span>Guess: ' + esc(g) + '</span><b class="n">Not it</b></div>'; }).join('') + '</div>';
+      h += '<form id="gform" class="row" style="flex-wrap:nowrap"><input class="field" id="gx" type="number" inputmode="numeric" placeholder="Your guess" style="flex:1;min-width:0"><button class="btn" type="submit">Guess!</button></form><p class="msg bad">' + esc(msg) + '</p>';
+    } else if (me.s === 'wait') {
+      h += '<div class="cnt">Round ' + r + ' of ' + N(m) + '</div><div class="qcard">"' + esc(d.q) + '"<small>Your secret number: <b>' + esc(d.num) + (d.u ? ' ' + esc(d.u) : '') + '</b></small></div><div class="cnt">' + esc(nm(m, oi)) + ' is asking questions: ' + aq.length + ' asked, ' + gs.length + ' guess' + (gs.length === 1 ? '' : 'es') + ' so far.</div>';
+      if (aq.length) h += '<div class="log">' + aq.map(function (l) { var p = l.split('|'); return '<div><span>' + esc(askText(p[0], p[1])) + '</span><b class="' + (p[2] === 'Y' ? 'y' : 'n') + '">' + (p[2] === 'Y' ? 'Yes' : 'No') + '</b></div>'; }).join('') + '</div>';
+    } else if (me.s === 'reveal') {
+      var found = Number(d.ok) === 1, iGuess = setterOf(m, r) !== ME;
+      h += '<div class="cnt">Round ' + r + ' of ' + N(m) + ' results</div><div class="qcard">"' + esc(d.q) + '"</div><div class="numbig">' + esc(d.num) + (d.u ? ' <span style="font-size:22px">' + esc(d.u) + '</span>' : '') + '</div>';
+      h += '<div class="banner ' + ((found === iGuess) ? 'win' : 'lose') + '">' + (found ? (iGuess ? 'You found it!' : esc(nm(m, oi)) + ' found your number.') : (iGuess ? 'Not found. ' + esc(setName) + ' gets the point.' : 'They missed it. You get the point!')) + '</div>';
+      h += '<p class="muted" style="text-align:center">Questions asked: ' + Number(d.nq || 0) + ' &middot; Guesses: ' + gs.join(', ') + '</p>';
+      h += '<div class="row" style="justify-content:center"><button class="btn" data-act="next" type="button">' + (r >= N(m) ? 'See final score' : 'Next round') + '</button></div>';
+    } else {
+      var a = score(m, ME), b = score(m, oi), oe = stageOf(m, oi);
+      if (oe.s !== 'end') h += '<h2>You are done</h2><p class="muted">Waiting for ' + esc(nm(m, oi)) + '...</p><div class="big">' + a + ' - ' + b + '</div>';
+      else {
+        var res = a > b ? 1 : a < b ? -1 : (used(m, ME) < used(m, oi) ? 1 : used(m, ME) > used(m, oi) ? -1 : 0);
+        h += '<div class="banner ' + (res > 0 ? 'win' : res < 0 ? 'lose' : 'tie') + '">' + (res > 0 ? 'You win!' : res < 0 ? esc(nm(m, oi)) + ' wins!' : 'A tie!') + '</div><div class="big">' + esc(Duo.cfg.name) + ' ' + a + ' - ' + b + ' ' + esc(nm(m, oi)) + '</div>' +
+          (a === b ? '<p class="muted" style="text-align:center">Tied on points, so fewer questions used wins (' + used(m, ME) + ' vs ' + used(m, oi) + ').</p>' : '') +
+          '<div class="row" style="justify-content:center"><button class="btn" data-act="start" type="button"' + (S.opp() ? '' : ' disabled') + '>Play again</button><button class="btn alt" data-act="leave" type="button">Close</button></div>';
+        if (res > 0 && !awarded[m.id]) { awarded[m.id] = true; Duo.award('number_' + m.id, 'number').catch(function () { awarded[m.id] = false; }); }
+      }
+    }
+    h += (me.s !== 'end' ? '<div class="row" style="justify-content:center"><button class="btn alt sm" data-act="leave" type="button">Leave match</button></div>' : '') + '</div>';
+    st.innerHTML = h;
+    var f = $('#ax') || $('#numin'); if (me.s === 'guess' && $('#ax')) $('#ax').focus();
+  }
+  function askText(t, x) {
+    return { ge: 'Is it at least ' + x + '?', le: 'Is it at most ' + x + '?', ev: 'Is it even?', m5: 'Is it a multiple of 5?', m10: 'Is it a multiple of 10?' }[t] || '?';
+  }
+  function startMatch() {
+    var o = S.opp(); if (!o) return; var names = {}; names[ME] = Duo.cfg.name; names[o.id] = o.name;
+    mid = null; lastSig = ''; msg = ''; ST.num = '';
+    S.start({ id: Duo.uid(), players: ME + ',' + o.id, names: names, rounds: setup.rounds }).catch(function () { alert('Could not start. Check the connection.'); });
+  }
+  function lock() {
+    var q = curQ(), n = ST.num === '' ? NaN : Number(ST.num), m = S.M, r = stageOf(m, ME).r;
+    if (!q || !q.q || q.q.length < 6) { msg = 'Pick or write a question first.'; lastSig = ''; return render(); }
+    if (ST.custom && !(isFinite(q.lo) && isFinite(q.hi) && q.hi > q.lo && q.hi - q.lo <= 100000 && ST.clo !== '' && ST.chi !== '')) { msg = 'Give a minimum and a bigger maximum.'; lastSig = ''; return render(); }
+    if (!isFinite(n) || n % 1 !== 0 || n < q.lo || n > q.hi || (n - q.lo) % q.st !== 0) { msg = 'Your number must be a whole number from ' + rangeText({ lo: q.lo, hi: q.hi, st: q.st, u: q.u }) + '.'; lastSig = ''; return render(); }
+    msg = ''; S.setIn(['rd', 'r' + r], { c: q.c, q: q.q, u: q.u || '', lo: q.lo, hi: q.hi, st: q.st, num: n }).catch(function () { msg = 'Could not send. Try again.'; lastSig = ''; render(); });
+  }
+  function ask() {
+    var m = S.M, me = stageOf(m, ME); if (me.s !== 'guess') return; var r = me.r, d = rd(m, r), aq = lines(d.aq);
+    if (aq.length >= MAXQ) return;
+    var t = $('#atype').value, def = TYPES.filter(function (x) { return x[0] === t; })[0], x = $('#ax').value;
+    if (def[2] && (x === '' || !isFinite(Number(x)))) { msg = 'Type a number to ask about.'; lastSig = ''; return render(); }
+    var xv = def[2] ? Number(x) : 0; msg = '';
+    aq.push(t + '|' + xv + '|' + (answer(t, xv, Number(d.num)) ? 'Y' : 'N'));
+    S.setIn(['rd', 'r' + r, 'aq'], aq.join('\n')).catch(function () { msg = 'Could not send. Try again.'; lastSig = ''; render(); });
+    lastSig = ''; render();
+  }
+  function guess() {
+    var m = S.M, me = stageOf(m, ME); if (me.s !== 'guess') return; var r = me.r, d = rd(m, r), gs = lines(d.gs), aq = lines(d.aq), x = $('#gx').value;
+    var n = Number(x);
+    if (x === '' || !isFinite(n) || n % 1 !== 0 || n < d.lo || n > d.hi) { msg = 'Guess a whole number from ' + rangeText(d) + '.'; lastSig = ''; return render(); }
+    gs.push(String(n)); var ok = n === Number(d.num), done = ok || gs.length >= MAXG; msg = ok ? '' : (done ? '' : 'Not it. Keep going!');
+    var p = S.setIn(['rd', 'r' + r, 'gs'], gs.join('\n'));
+    if (done) p = p.then(function () { return S.setIn(['rd', 'r' + r, 'nq'], aq.length); }).then(function () { return S.setIn(['rd', 'r' + r, 'ok'], ok ? 1 : 0); });
+    p.catch(function () { msg = 'Could not send. Try again.'; lastSig = ''; render(); });
+    lastSig = ''; render();
+  }
+  document.addEventListener('submit', function (e) { if (e.target.id === 'aform') { e.preventDefault(); ask(); } else if (e.target.id === 'gform') { e.preventDefault(); guess(); } });
+  document.addEventListener('input', function (e) {
+    var id = e.target.id; if (id === 'numin') ST.num = e.target.value; else if (id === 'ctext') ST.ctext = e.target.value; else if (id === 'cunit') ST.cunit = e.target.value; else if (id === 'clo') ST.clo = e.target.value; else if (id === 'chi') ST.chi = e.target.value;
+    if (id === 'ctext' || id === 'clo' || id === 'chi' || id === 'cunit') { /* no re-render while typing */ }
+  });
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-act],[data-rounds],[data-cat],[data-qi]'); if (!t) return;
+    if (t.dataset.rounds) { setup.rounds = Number(t.dataset.rounds); lastSig = ''; return render(); }
+    if (t.dataset.cat) { if (t.dataset.cat === '__custom') ST.custom = true; else { ST.custom = false; ST.cat = t.dataset.cat; ST.qi = 0; } lastSig = ''; return render(); }
+    if (t.dataset.qi !== undefined) { ST.qi = Number(t.dataset.qi); lastSig = ''; return render(); }
+    var a = t.dataset.act;
+    if (a === 'start') return startMatch(); if (a === 'join') { lastSig = ''; return S.join(); }
+    if (!S.active()) return;
+    if (a === 'lock') lock();
+    else if (a === 'next') { var me = stageOf(S.M, ME); S.setIn(['nx', 'r' + me.r, ME], 1); }
+    else if (a === 'leave') { lastSig = ''; mid = null; S.leave(); }
+  });
+  S = Duo.session(GID, function () { if (!S) return; render(); });
+  render();
+})();
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

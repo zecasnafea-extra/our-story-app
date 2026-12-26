@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Two Truths and a Lie</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+.cnt { text-align: center; font: 800 14px var(--ui); color: var(--muted); }
+.two { display: grid; gap: 14px; grid-template-columns: 1fr; }
+@media (min-width: 700px) { .two { grid-template-columns: 1fr 1fr; } }
+
+.st { border: 2px solid var(--line); border-radius: 14px; background: #fff; padding: 12px 14px; font: 700 17px/1.35 var(--ui); text-align: left; width: 100%; }
+button.st { cursor: pointer; box-shadow: var(--lift); } button.st:hover { background: var(--sun); }
+.st.lie { background: #ffd0d0; } .st.truth { background: #d7f5e1; } .st.pick { outline: 4px solid var(--blue); }
+.opt3 { display: grid; gap: 8px; }
+textarea.field { height: 64px; padding: 10px 14px; resize: none; }
+.lr { display: flex; gap: 8px; align-items: center; font: 800 14px var(--ui); }
+
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Two Truths and a Lie</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script src="arc.js"></script>
+<script>
+
+(function () {
+  function writer(m, r, X) { return X.pl(m)[(r - 1) % 2]; }
+  function rd(m, r) { return (m.rd && m.rd['r' + r]) || null; }
+  function stage(m, id, X) {
+    var r = X.roundOf(m, id), d = rd(m, r), isW = r <= Number(m.rounds) && writer(m, r, X) === id;
+    if (r > Number(m.rounds)) return { r: r, s: 'end' };
+    if (!d || !X.has(d.lie)) return { r: r, s: isW ? 'write' : 'waitw' };
+    if (!X.has(d.p)) return { r: r, s: isW ? 'waitg' : 'pick' };
+    return { r: r, s: 'reveal' };
+  }
+  function score(m, id, X) { var t = 0, r; for (r = 1; r <= Number(m.rounds); r++) { var d = rd(m, r); if (!d || !X.has(d.p)) continue; var w = writer(m, r, X), ok = Number(d.p) === Number(d.lie); if ((ok && w !== id) || (!ok && w === id)) t++; } return t; }
+  Arc.run({
+    gid: 'ttl', title: 'Two Truths and a Lie', score: score,
+    intro: 'One of you writes <b>three statements about yourself</b>: two true, one a lie. The other guesses the lie. Guess right: point to the guesser. Fooled: point to the writer. Roles swap each round, so it is best on voice chat.',
+    settings: [{ key: 'rounds', label: 'Rounds', opts: [[2, '2'], [4, '4'], [6, '6']], def: 4 }],
+    start: function (s) { return { rounds: s.rounds }; },
+    label: function (m, id, X) { var st = stage(m, id, X); return { write: 'writing', waitw: 'waiting', waitg: 'being guessed', pick: 'guessing', reveal: 'results', end: 'done' }[st.s] + (st.s === 'end' ? '' : ' (round ' + st.r + ')'); },
+    view: function (m, X) {
+      var me = stage(m, X.ME, X), oi = X.oppOf(m), r = me.r, d = rd(m, r), N = Number(m.rounds), h = '', st = d && d.s ? X.lines(d.s) : [];
+      var sig = [r, me.s, d && X.has(d.p) ? 1 : 0, me.s === 'end' ? score(m, X.ME, X) + '-' + score(m, oi, X) + stage(m, oi, X).s : ''].join('|');
+      var head = '<div class="cnt">Round ' + r + ' of ' + N + '</div>';
+      if (me.s === 'write') h += head + '<h2>Write your three statements</h2><p class="muted">Two true, one lie about you. Tick the lie. Make it believable!</p><form id="wf" class="opt3">' + [0, 1, 2].map(function (i) { return '<div><textarea class="field" id="t' + i + '" maxlength="140" placeholder="Statement ' + (i + 1) + '"></textarea><label class="lr"><input type="radio" name="lie" value="' + i + '"' + (i === 2 ? ' checked' : '') + '> this one is the lie</label></div>'; }).join('') + '<p class="msg bad" id="wmsg"></p><button class="btn" type="submit">Send to ' + X.esc(X.nm(m, oi)) + '</button></form>';
+      else if (me.s === 'waitw') h += head + '<h2>' + X.esc(X.nm(m, oi)) + ' is writing...</h2>';
+      else if (me.s === 'waitg') h += head + '<h2>' + X.esc(X.nm(m, oi)) + ' is picking the lie...</h2><div class="opt3">' + st.map(function (t, i) { return '<div class="st' + (i === Number(d.lie) ? ' lie' : '') + '">' + X.esc(t) + '</div>'; }).join('') + '</div>';
+      else if (me.s === 'pick') h += head + '<h2>Which one is the lie?</h2><div class="opt3">' + st.map(function (t, i) { return '<button class="st" type="button" data-act="pick" data-i="' + i + '">' + X.esc(t) + '</button>'; }).join('') + '</div>';
+      else if (me.s === 'reveal') {
+        var ok = Number(d.p) === Number(d.lie), isW = writer(m, r, X) === X.ME;
+        h += head + '<h2>The lie was...</h2><div class="opt3">' + st.map(function (t, i) { return '<div class="st ' + (i === Number(d.lie) ? 'lie' : 'truth') + (i === Number(d.p) ? ' pick' : '') + '">' + (i === Number(d.lie) ? '🤥 ' : '✅ ') + X.esc(t) + '</div>'; }).join('') + '</div>' +
+          '<div class="banner ' + ((ok !== isW) ? 'win' : 'lose') + '">' + (isW ? (ok ? X.esc(X.nm(m, oi)) + ' spotted it.' : 'You fooled ' + X.esc(X.nm(m, oi)) + '!') : (ok ? 'You spotted the lie!' : 'You got fooled!')) + '</div><div class="row" style="justify-content:center"><button class="btn" data-act="next" type="button">' + (r >= N ? 'See final score' : 'Next round') + '</button></div>';
+      } else {
+        var a = score(m, X.ME, X), b = score(m, oi, X), oe = stage(m, oi, X);
+        if (oe.s !== 'end') h += '<h2>You are done</h2><p class="muted">Waiting for ' + X.esc(X.nm(m, oi)) + '...</p>'; else h += X.finish(m, a, b);
+      }
+      return { sig: sig, html: h, noLeave: me.s === 'end' && stage(m, oi, X).s === 'end' };
+    },
+    submit: function (id, m, X) {
+      if (id !== 'wf') return; var t = [0, 1, 2].map(function (i) { return document.getElementById('t' + i).value.trim(); }), lie = document.querySelector('input[name=lie]:checked').value;
+      if (t.some(function (x) { return x.length < 4; })) { document.getElementById('wmsg').textContent = 'Write all three statements (at least 4 letters each).'; return; }
+      X.set(['rd', 'r' + X.roundOf(m, X.ME)], { s: t.join('\n'), lie: Number(lie) });
+    },
+    click: function (a, t, m, X) {
+      if (a === 'pick') X.set(['rd', 'r' + X.roundOf(m, X.ME), 'p'], Number(t.dataset.i));
+      else if (a === 'next') X.nextRound(m);
+    }
+  });
+})();
+
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

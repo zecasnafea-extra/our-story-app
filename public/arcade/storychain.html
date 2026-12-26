@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Story Chain</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+.cnt { text-align: center; font: 800 14px var(--ui); color: var(--muted); }
+.story { display: grid; gap: 8px; margin: 10px 0; }
+.ln { border: 2px solid var(--ink); border-radius: 14px; padding: 8px 12px; font: 600 16px/1.35 var(--ui); background: #fff; position: relative; }
+.ln.blue { background: #dbe9ff; } .ln.pink { background: #ffdcec; } .ln small { display: block; font: 800 11px var(--ui); color: var(--muted); }
+.ln.pick { cursor: pointer; } .ln.pick:hover { transform: translateY(-2px); } .ln.liked { box-shadow: 0 0 0 3px var(--sun), 0 3px 0 var(--ink); } .ln .hearts2 { position: absolute; right: 10px; top: 8px; font-weight: 800; color: var(--coral); }
+.open { font: 700 18px/1.3 var(--head); text-align: center; padding: 10px; background: var(--sun); border: 2px solid var(--ink); border-radius: 14px; }
+textarea.field { width: 100%; min-height: 76px; resize: vertical; font: 600 16px var(--ui); }
+.pnt { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; } .pnt span { border: 2px solid var(--ink); border-radius: 999px; background: var(--card); padding: 4px 14px; font: 800 14px var(--ui); }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Story Chain</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script src="arc.js"></script>
+<script>
+(function () {
+  var OPEN = ['Yesterday, a penguin walked into the library and asked for', 'Nobody believed Sam when he said the moon was', 'The last pizza in the world was guarded by', 'At exactly midnight, my cat started to', 'The new teacher turned out to be', 'We found a door in the garden that led to', 'The robot said it only wanted one thing:', 'On the first day of summer, the whole town woke up to', 'Grandma opened the old suitcase and out came', 'The treasure map led straight to'];
+  function lines(m) { return m.story ? String(m.story).split('\n') : []; }
+  function votes(m, id) { var v = m.vt && m.vt[id]; return v === undefined || v === '' || v === null ? null : String(v).split(',').filter(function (x) { return x !== '' && x !== '-'; }).map(Number); }
+  function opener(m, X) { return OPEN[X.hash(m.id) % OPEN.length]; }
+  Arc.run({
+    gid: 'story', title: 'Story Chain',
+    intro: 'You get a story opener and take turns adding <b>one sentence</b> each. When the story is finished you each pick up to 2 lines you think are funniest from the other player. Each line picked is a point for its writer, and the most points wins.',
+    settings: [{ key: 'len', label: 'Story length', opts: [[6, '6 lines'], [10, '10 lines'], [14, '14 lines']], def: 10 }],
+    start: function (s) { return { len: s.len, story: '' }; },
+    label: function (m, id, X) { var n = lines(m).length; if (n < Number(m.len)) return X.pl(m)[n % 2] === id ? 'writing' : 'waiting'; return votes(m, id) ? 'voted' : 'voting'; },
+    view: function (m, X) {
+      var P = X.pl(m), me = P.indexOf(X.ME), oi = P[1 - me], L = lines(m), N = Number(m.len), h = '', col = [X.color(P[0]), X.color(P[1])];
+      function story(sel, liked) { return '<div class="story"><div class="open">' + X.esc(opener(m, X)) + '</div>' + L.map(function (t, i) { var mineLine = i % 2 === me; return '<div class="ln ' + (i % 2 === 0 ? 'blue' : 'pink') + (sel && !mineLine ? ' pick' : '') + (liked && liked.indexOf(i) >= 0 ? ' liked' : '') + '"' + (sel && !mineLine ? ' role="button" tabindex="0" data-act="like" data-i="' + i + '"' : '') + '><small>' + X.esc(X.nm(m, P[i % 2])) + '</small>' + X.esc(t) + '</div>'; }).join('') + '</div>'; }
+      if (L.length < N) {
+        var mineTurn = P[L.length % 2] === X.ME;
+        h += '<div class="cnt">Line ' + (L.length + 1) + ' of ' + N + '</div>' + story(false) + (mineTurn ? '<form id="sf"><textarea class="field" id="sin" maxlength="160" placeholder="Add the next sentence..."></textarea><div class="row" style="justify-content:center"><button class="btn sun" type="submit">Add to the story</button></div><p class="msg" id="smsg"></p></form>' : '<p class="cnt">' + X.esc(X.nm(m, oi)) + ' is writing...</p>');
+        return { sig: L.length + '|' + mineTurn, html: h, after: function () { var i = document.getElementById('sin'); if (i && matchMedia('(min-width: 700px)').matches) i.focus(); } };
+      }
+      var mv = votes(m, X.ME), ov = votes(m, oi);
+      if (!mv) { var sel = (window.__stSel = window.__stSel || []); h += '<h2 style="text-align:center">Pick up to 2 funniest lines</h2>' + story(true, sel) + '<div class="row" style="justify-content:center"><button class="btn sun" data-act="vote" type="button">Done voting (' + sel.length + ')</button></div>'; return { sig: 'v|' + sel.join('.'), html: h }; }
+      if (!ov) return { sig: 'w|' + L.length, html: '<h2 style="text-align:center">Story finished</h2>' + story(false, mv) + '<p class="cnt">Waiting for ' + X.esc(X.nm(m, oi)) + ' to vote...</p>' };
+      var pts = [0, 0]; [[0, votes(m, P[0])], [1, votes(m, P[1])]].forEach(function (x) { x[1].forEach(function (i) { pts[i % 2]++; }); });
+      var all = (votes(m, P[0]) || []).concat(votes(m, P[1]) || []);
+      h += '<h2 style="text-align:center">The whole story</h2>' + story(false, all) + '<div class="pnt"><span>' + X.esc(X.nm(m, P[0])) + ': ' + pts[0] + '</span><span>' + X.esc(X.nm(m, P[1])) + ': ' + pts[1] + '</span></div>' + X.finish(m, pts[me], pts[1 - me], 'Likes received.');
+      return { sig: 'r|' + pts.join('-'), html: h, noLeave: true };
+    },
+    submit: function (id, m, X) {
+      if (id !== 'sf') return; var el = document.getElementById('sin'), msg = document.getElementById('smsg'), t = el.value.replace(/\s+/g, ' ').trim(), L = lines(m);
+      if (t.length < 3) { msg.textContent = 'Write a sentence first.'; return; } if (X.pl(m)[L.length % 2] !== X.ME) return;
+      L.push(t); X.patch({ story: L.join('\n') });
+    },
+    click: function (a, t, m, X) {
+      var sel = (window.__stSel = window.__stSel || []);
+      if (a === 'like') { var i = Number(t.dataset.i), k = sel.indexOf(i); if (k >= 0) sel.splice(k, 1); else if (sel.length < 2) sel.push(i); return X.rerender(); }
+      if (a === 'vote') { X.set(['vt', X.ME], sel.length ? sel.join(',') : '-'); window.__stSel = []; }
+    }
+  });
+})();
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

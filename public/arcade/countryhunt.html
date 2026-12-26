@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Country Hunt</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+.cnt { text-align: center; font: 800 14px var(--ui); color: var(--muted); }
+.two { display: grid; gap: 14px; grid-template-columns: 1fr; }
+@media (min-width: 700px) { .two { grid-template-columns: 1fr 1fr; } }
+
+.gl2 { display: grid; gap: 6px; }
+.gl2 > div { display: grid; grid-template-columns: 14px 1fr auto 28px; gap: 10px; align-items: center; border: 2px solid var(--line); border-radius: 12px; background: #fff; padding: 7px 12px; font: 700 15px var(--ui); }
+.gl2 .ok { background: var(--mint); }
+.gl2 i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--ink); }
+.arw { width: 22px; height: 22px; fill: var(--ink); justify-self: center; }
+
+.gwrap { position: relative; }
+.gwrap canvas { display: block; width: 100%; border: 2px solid var(--ink); border-radius: 18px; box-shadow: 0 4px 0 var(--ink); background: #cfe8ff; touch-action: none; cursor: grab; }
+.gwrap canvas:active { cursor: grabbing; }
+.gctl { position: absolute; right: 10px; top: 10px; display: grid; gap: 6px; }
+.gctl button { width: 40px; height: 40px; border: 2px solid var(--ink); border-radius: 12px; background: #fff; box-shadow: 0 3px 0 var(--ink); font: 800 22px/1 var(--head); }
+.gctl button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+.gtop { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.gtop .seg { flex: 0 0 auto; } .gtop .seg button { min-height: 38px; padding: 0 16px; }
+.sel { min-height: 24px; font: 800 15px var(--ui); text-align: center; }
+.sel b { font-family: var(--head); font-size: 17px; }
+.leg { display: flex; align-items: center; justify-content: center; gap: 6px; font: 800 12px var(--ui); color: var(--muted); }
+.leg i { width: 22px; height: 12px; border-radius: 6px; border: 1.5px solid var(--ink); }
+.gl2 > div { animation: gslide .35s ease-out backwards; } .gl2 > div:last-child { animation-name: gslide, ghot; animation-duration: .35s, 1.2s; }
+@keyframes gslide { from { transform: translateX(-18px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes ghot { 0%,100% { box-shadow: 0 0 0 0 rgba(255,77,61,0); } 30% { box-shadow: 0 0 0 5px rgba(255,207,63,.7); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Country Hunt</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="d3-array.min.js"></script>
+<script src="d3-geo.min.js"></script>
+<script src="topojson-client.min.js"></script>
+<script src="world50.js"></script>
+<script src="world110.js"></script>
+<script src="shared.js"></script>
+<script src="arc.js"></script>
+<script>
+(function () {
+  var MAXG = 8;
+  var NAMES = { 'United States of America': 'United States', 'Dem. Rep. Congo': 'DR Congo', 'Macedonia': 'North Macedonia', 'eSwatini': 'Eswatini', 'Faeroe Is.': 'Faroe Islands', 'S. Geo. and the Is.': 'South Georgia', 'Åland': 'Åland Islands', 'Fr. S. Antarctic Lands': 'French Southern Lands' };
+  function nice(n) {
+    if (NAMES[n]) return NAMES[n];
+    return n.replace(/\bRep\./, 'Republic').replace(/\bIs\./, 'Islands').replace(/\bI\./, 'Island').replace(/\bHerz\./, 'Herzegovina').replace(/\bEq\./, 'Equatorial').replace(/\bSt\./, 'Saint').replace(/^St-/, 'Saint-').replace(/^S\. /, 'South ').replace(/^N\. /, 'North ').replace(/^W\. /, 'Western ').replace(/\bBr\./, 'British').replace(/\bFr\./, 'French').replace(/\bTer\./, 'Territory').replace(/\bBarb\./, 'Barbuda').replace(/\bGren\./, 'Grenadines').replace(/\bVin\./, 'Vincent').replace(/^U\.S\./, 'US');
+  }
+  // the 110 countries that can be the mystery country: [name in the map data, continent]
+  var LIST = [["Egypt", "Africa"], ["Libya", "Africa"], ["Sudan", "Africa"], ["Ethiopia", "Africa"], ["Kenya", "Africa"], ["Tanzania", "Africa"], ["Nigeria", "Africa"], ["Ghana", "Africa"], ["Morocco", "Africa"], ["Algeria", "Africa"], ["Tunisia", "Africa"], ["South Africa", "Africa"], ["Angola", "Africa"], ["Dem. Rep. Congo", "Africa"], ["Uganda", "Africa"], ["Senegal", "Africa"], ["Mali", "Africa"], ["Madagascar", "Africa"], ["Zimbabwe", "Africa"], ["Mozambique", "Africa"], ["Namibia", "Africa"], ["Cameroon", "Africa"], ["Côte d'Ivoire", "Africa"], ["Somalia", "Africa"], ["China", "Asia"], ["India", "Asia"], ["Japan", "Asia"], ["South Korea", "Asia"], ["North Korea", "Asia"], ["Indonesia", "Asia"], ["Thailand", "Asia"], ["Vietnam", "Asia"], ["Philippines", "Asia"], ["Malaysia", "Asia"], ["Pakistan", "Asia"], ["Bangladesh", "Asia"], ["Iran", "Asia"], ["Iraq", "Asia"], ["Saudi Arabia", "Asia"], ["Turkey", "Asia"], ["Israel", "Asia"], ["Jordan", "Asia"], ["Lebanon", "Asia"], ["Syria", "Asia"], ["United Arab Emirates", "Asia"], ["Kuwait", "Asia"], ["Qatar", "Asia"], ["Afghanistan", "Asia"], ["Kazakhstan", "Asia"], ["Mongolia", "Asia"], ["Nepal", "Asia"], ["Sri Lanka", "Asia"], ["Myanmar", "Asia"], ["Yemen", "Asia"], ["Oman", "Asia"], ["Uzbekistan", "Asia"], ["Singapore", "Asia"], ["Cambodia", "Asia"], ["Laos", "Asia"], ["United Kingdom", "Europe"], ["France", "Europe"], ["Germany", "Europe"], ["Italy", "Europe"], ["Spain", "Europe"], ["Portugal", "Europe"], ["Netherlands", "Europe"], ["Belgium", "Europe"], ["Switzerland", "Europe"], ["Austria", "Europe"], ["Sweden", "Europe"], ["Norway", "Europe"], ["Finland", "Europe"], ["Denmark", "Europe"], ["Poland", "Europe"], ["Ukraine", "Europe"], ["Russia", "Europe"], ["Greece", "Europe"], ["Ireland", "Europe"], ["Iceland", "Europe"], ["Romania", "Europe"], ["Hungary", "Europe"], ["Czechia", "Europe"], ["Croatia", "Europe"], ["Serbia", "Europe"], ["Bulgaria", "Europe"], ["Belarus", "Europe"], ["United States of America", "North America"], ["Canada", "North America"], ["Mexico", "North America"], ["Cuba", "North America"], ["Jamaica", "North America"], ["Guatemala", "North America"], ["Panama", "North America"], ["Costa Rica", "North America"], ["Haiti", "North America"], ["Dominican Rep.", "North America"], ["Brazil", "South America"], ["Argentina", "South America"], ["Chile", "South America"], ["Peru", "South America"], ["Colombia", "South America"], ["Venezuela", "South America"], ["Bolivia", "South America"], ["Ecuador", "South America"], ["Uruguay", "South America"], ["Paraguay", "South America"], ["Australia", "Oceania"], ["New Zealand", "Oceania"], ["Papua New Guinea", "Oceania"], ["Fiji", "Oceania"]];
+  var topo = window.WORLD50, FC = topojson.feature(topo, topo.objects.countries).features, FC_LO = topojson.feature(window.WORLD110, window.WORLD110.objects.countries).features;
+  var CT = [], byNorm = {};
+  function norm(s) { return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[.']/g, '').replace(/\s+/g, ' ').trim(); }
+  FC.forEach(function (f) {
+    var g = f.geometry, poly = g;
+    if (g.type === 'MultiPolygon') { var best = -1; g.coordinates.forEach(function (c) { var a = d3.geoArea({ type: 'Polygon', coordinates: c }); if (a > best) { best = a; poly = { type: 'Polygon', coordinates: c }; } }); }
+    var e = { raw: f.properties.name, n: nice(f.properties.name), f: f, c: d3.geoCentroid(poly), b: d3.geoBounds(f), cont: '' };
+    CT.push(e); byNorm[norm(e.n)] = e; byNorm[norm(e.raw)] = e;
+  });
+  var ALIAS = { 'usa': 'united states', 'us': 'united states', 'america': 'united states', 'uk': 'united kingdom', 'britain': 'united kingdom', 'england': 'united kingdom', 'uae': 'united arab emirates', 'czech republic': 'czechia', 'drc': 'dr congo', 'democratic republic of the congo': 'dr congo', 'congo kinshasa': 'dr congo', 'republic of the congo': 'congo', 'congo brazzaville': 'congo', 'korea': 'south korea', 'burma': 'myanmar', 'ivory coast': "cote d'ivoire", 'holland': 'netherlands', 'swaziland': 'eswatini', 'east timor': 'timor-leste', 'cape verde': 'cabo verde', 'czech': 'czechia', 'turkiye': 'turkey', 'persia': 'iran' };
+  function find(s) { s = norm(s); return byNorm[norm(ALIAS[s] || s)] || null; }
+  var pool = [];
+  LIST.forEach(function (p) { var e = find(p[0]); if (e) { e.cont = p[1]; pool.push(e); } });
+  function dist(a, b) { return Math.round(d3.geoDistance(a.c, b.c) * 6371); }
+  function bearing(a, b) { var rad = Math.PI / 180, l1 = a.c[1] * rad, l2 = b.c[1] * rad, dl = (b.c[0] - a.c[0]) * rad; return (Math.atan2(Math.sin(dl) * Math.cos(l2), Math.cos(l1) * Math.sin(l2) - Math.sin(l1) * Math.cos(l2) * Math.cos(dl)) * 180 / Math.PI + 360) % 360; }
+  function col(d) { return d === 0 ? '#5de0a0' : d < 1500 ? '#ff4d3d' : d < 3000 ? '#ff8f3a' : d < 5000 ? '#ffcf3f' : d < 8000 ? '#8fd6a5' : '#4fa3d9'; }
+  window.__geo = { CT: CT, pool: pool, find: find, dist: dist, bearing: bearing };
+
+  // ---------- globe ----------
+  var G = { mode: 'globe', rot: [-20, -25], k: 1, tx: 0, ty: 0, sel: null, raf: 0, onResize: null };
+  var GRAT = d3.geoGraticule10();
+  function ease(t) { return 1 - Math.pow(1 - t, 3); }
+  function mount(o) {
+    var cv = document.getElementById('gc'); if (!cv) return;
+    var ctx = cv.getContext('2d'), W = 0, H = 0, dpr = Math.min(2, window.devicePixelRatio || 1), base = 1;
+    function size() {
+      W = Math.max(260, Math.min(cv.parentNode.clientWidth || 520, 640)); H = G.mode === 'globe' ? W : Math.round(W * .6);
+      cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + 'px';
+      if (G.mode === 'map') base = d3.geoNaturalEarth1().fitSize([W, H], { type: 'Sphere' }).scale();
+    }
+    function proj() {
+      if (G.mode === 'globe') return d3.geoOrthographic().clipAngle(90).scale(W / 2 * .94 * G.k).translate([W / 2, H / 2]).rotate([G.rot[0], G.rot[1]]).precision(.9);
+      return d3.geoNaturalEarth1().scale(base * G.k).translate([W / 2 + G.tx, H / 2 + G.ty]).precision(.9);
+    }
+    function visible(p, c) { if (G.mode !== 'globe') return true; return d3.geoDistance(c, [-G.rot[0], -G.rot[1]]) < Math.PI / 2 - .03; }
+    function label(t, x, y) { ctx.font = '800 12px Figtree, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = '#fff'; ctx.strokeText(t, x, y); ctx.fillStyle = '#1d1a16'; ctx.fillText(t, x, y); }
+    var pend = 0, idle = 0;
+    function schedule() { if (!pend) pend = requestAnimationFrame(function () { pend = 0; draw(true); }); clearTimeout(idle); idle = setTimeout(function () { draw(false); }, 160); }
+    function draw(lo) {
+      if (!cv.isConnected) return;
+      var p = proj(), path = d3.geoPath(p, ctx);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+      ctx.beginPath(); path({ type: 'Sphere' }); ctx.fillStyle = '#cfe8ff'; ctx.fill();
+      if (!lo) { ctx.beginPath(); path(GRAT); ctx.strokeStyle = 'rgba(29,26,22,.13)'; ctx.lineWidth = .6; ctx.stroke(); }
+      ctx.beginPath(); (lo ? FC_LO : FC).forEach(function (f) { path(f); }); ctx.fillStyle = '#fff6df'; ctx.fill(); ctx.strokeStyle = '#9a8d78'; ctx.lineWidth = .5; ctx.stroke();
+      if (o.target) { ctx.beginPath(); path(o.target.f); ctx.fillStyle = '#ffd23d'; ctx.fill(); ctx.strokeStyle = '#1d1a16'; ctx.lineWidth = 1.6; ctx.stroke(); }
+      o.guesses.forEach(function (g) { ctx.beginPath(); path(g.e.f); ctx.fillStyle = g.col; ctx.fill(); ctx.strokeStyle = '#1d1a16'; ctx.lineWidth = .9; ctx.stroke(); });
+      if (G.sel) { ctx.beginPath(); path(G.sel.f); ctx.fillStyle = 'rgba(63,124,242,.45)'; ctx.fill(); ctx.strokeStyle = '#1d1a16'; ctx.lineWidth = 2.4; ctx.stroke(); }
+      var pins = o.guesses.map(function (g) { return { e: g.e, col: g.col }; }); if (G.sel) pins.push({ e: G.sel, col: '#fff' }); if (o.target) pins.push({ e: o.target, col: '#ffd23d' });
+      pins.forEach(function (q) { if (!visible(p, q.e.c)) return; var xy = p(q.e.c); if (!xy) return; ctx.beginPath(); ctx.arc(xy[0], xy[1], 5.5, 0, 7); ctx.fillStyle = q.col; ctx.fill(); ctx.strokeStyle = '#1d1a16'; ctx.lineWidth = 2; ctx.stroke(); label(q.e.n, xy[0], xy[1] - 11); });
+      ctx.beginPath(); path({ type: 'Sphere' }); ctx.strokeStyle = '#1d1a16'; ctx.lineWidth = 3; ctx.stroke();
+    }
+    function pick(x, y) {
+      var p = proj(), pt = p.invert([x, y]); if (!pt || isNaN(pt[0]) || isNaN(pt[1])) return null;
+      var hit = null, i, e, b;
+      for (i = 0; i < CT.length && !hit; i++) { e = CT[i]; b = e.b; var lonOk = b[0][0] <= b[1][0] ? (pt[0] >= b[0][0] && pt[0] <= b[1][0]) : (pt[0] >= b[0][0] || pt[0] <= b[1][0]); if (lonOk && pt[1] >= b[0][1] && pt[1] <= b[1][1] && d3.geoContains(e.f, pt)) hit = e; }
+      if (hit) return hit;
+      var bestD = 9, best = null; CT.forEach(function (c) { var d = d3.geoDistance(c.c, pt); if (d < bestD) { bestD = d; best = c; } });
+      return bestD < .045 / G.k ? best : null;
+    }
+    function fly(c, zoom) {
+      cancelAnimationFrame(G.raf);
+      var from = { r0: G.rot[0], r1: G.rot[1], tx: G.tx, ty: G.ty, k: G.k }, to = { r0: -c[0], r1: Math.max(-70, Math.min(70, -c[1])), tx: 0, ty: 0, k: zoom || G.k };
+      if (G.mode === 'map') { var p0 = d3.geoNaturalEarth1().scale(base * to.k).translate([W / 2, H / 2]), xy = p0(c); to.tx = W / 2 - xy[0]; to.ty = H / 2 - xy[1]; }
+      var dr = ((to.r0 - from.r0 + 540) % 360) - 180, t0 = performance.now();
+      (function step(t) {
+        var u = Math.min(1, (t - t0) / 700), e = ease(u);
+        G.rot = [from.r0 + dr * e, from.r1 + (to.r1 - from.r1) * e]; G.tx = from.tx + (to.tx - from.tx) * e; G.ty = from.ty + (to.ty - from.ty) * e; G.k = from.k + (to.k - from.k) * e;
+        draw(u < 1); if (u < 1 && cv.isConnected) G.raf = requestAnimationFrame(step);
+      })(t0);
+    }
+    function zoom(f) { G.k = Math.max(.8, Math.min(14, G.k * f)); schedule(); }
+    size(); draw(false);
+    if (G.onResize) removeEventListener('resize', G.onResize);
+    G.onResize = function () { if (!cv.isConnected) return; size(); draw(); }; addEventListener('resize', G.onResize);
+    var ptrs = {}, moved = 0, pinch = 0, k0 = 1;
+    cv.onpointerdown = function (e) { cancelAnimationFrame(G.raf); cv.setPointerCapture(e.pointerId); ptrs[e.pointerId] = [e.clientX, e.clientY]; moved = 0; var ids = Object.keys(ptrs); if (ids.length === 2) { pinch = Math.hypot(ptrs[ids[0]][0] - ptrs[ids[1]][0], ptrs[ids[0]][1] - ptrs[ids[1]][1]); k0 = G.k; } };
+    cv.onpointermove = function (e) {
+      var q = ptrs[e.pointerId]; if (!q) return; var ids = Object.keys(ptrs);
+      if (ids.length === 2) { ptrs[e.pointerId] = [e.clientX, e.clientY]; var d = Math.hypot(ptrs[ids[0]][0] - ptrs[ids[1]][0], ptrs[ids[0]][1] - ptrs[ids[1]][1]); moved = 99; G.k = Math.max(.8, Math.min(14, k0 * d / pinch)); schedule(); return; }
+      var dx = e.clientX - q[0], dy = e.clientY - q[1]; ptrs[e.pointerId] = [e.clientX, e.clientY]; moved += Math.abs(dx) + Math.abs(dy);
+      if (G.mode === 'globe') { var s = 57.3 / (W / 2 * .94 * G.k); G.rot = [G.rot[0] + dx * s, Math.max(-85, Math.min(85, G.rot[1] - dy * s))]; } else { G.tx += dx; G.ty += dy; }
+      schedule();
+    };
+    cv.onpointerup = cv.onpointercancel = function (e) {
+      var wasOne = Object.keys(ptrs).length === 1; delete ptrs[e.pointerId];
+      if (e.type === 'pointerup' && wasOne && moved < 6 && o.onPick) { var r = cv.getBoundingClientRect(), hit = pick(e.clientX - r.left, e.clientY - r.top); if (hit) { G.sel = hit; draw(); o.onPick(hit); } }
+    };
+    cv.onwheel = function (e) { e.preventDefault(); zoom(Math.exp(-e.deltaY * .0016)); };
+    var $ = function (id) { return document.getElementById(id); };
+    if ($('gzi')) $('gzi').onclick = function () { zoom(1.5); }; if ($('gzo')) $('gzo').onclick = function () { zoom(1 / 1.5); };
+    [].forEach.call(document.querySelectorAll('[data-gm]'), function (b) { b.onclick = function () { G.mode = b.getAttribute('data-gm'); G.tx = G.ty = 0; G.k = 1; [].forEach.call(document.querySelectorAll('[data-gm]'), function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); }); size(); draw(); var c = G.sel || (o.guesses.length && o.guesses[o.guesses.length - 1].e) || o.target; if (c) fly(c.c, 1); }; });
+    var fc = o.target || (o.guesses.length && o.guesses[o.guesses.length - 1].e) || null;
+    if (fc) setTimeout(function () { fly(fc.c, o.target ? Math.max(G.k, 1.5) : undefined); }, 120);
+    o.fly = function (c) { fly(c); }; o.redraw = draw;
+    mount.cur = o;
+  }
+
+  // ---------- game ----------
+  function target(m, r, X) { return pool[X.hash(m.id + ':' + r) % pool.length]; }
+  function gl(m, r, id, X) { var v = X.g(m, 'gl', r, id); return v ? String(v).split('|').filter(Boolean) : []; }
+  function stage(m, id, X) {
+    var r = X.roundOf(m, id), o = X.pl(m).filter(function (x) { return x !== id; })[0]; if (r > Number(m.rounds)) return { r: r, s: 'end' };
+    if (!X.has(X.g(m, 'rs', r, id))) return { r: r, s: 'play' }; if (!X.has(X.g(m, 'rs', r, o))) return { r: r, s: 'wait' }; return { r: r, s: 'reveal' };
+  }
+  function val(v) { return v === 'x' ? 99 : Number(v); }
+  function winner(m, r, X) { var p = X.pl(m), a = val(X.g(m, 'rs', r, p[0])), b = val(X.g(m, 'rs', r, p[1])); if (a === b) return null; return a < b ? p[0] : p[1]; }
+  function score(m, id, X) { var t = 0, r; for (r = 1; r <= Number(m.rounds); r++) { var p = X.pl(m); if (X.has(X.g(m, 'rs', r, p[0])) && X.has(X.g(m, 'rs', r, p[1])) && winner(m, r, X) === id) t++; } return t; }
+  function arrow(deg) { return '<svg class="arw" viewBox="0 0 24 24" style="transform:rotate(' + Math.round(deg) + 'deg)" aria-hidden="true"><path d="M12 2l7 10h-4.5v10h-5V12H5z"/></svg>'; }
+  function rows(list, tg, X) {
+    return '<div class="gl2">' + list.map(function (n) { var c = find(n); if (!c) return ''; var d = c === tg ? 0 : dist(c, tg);
+      return '<div class="' + (c === tg ? 'ok' : '') + '"><i style="background:' + col(d) + '"></i><span>' + X.esc(c.n) + '</span><span>' + (c === tg ? '🎯 correct!' : d.toLocaleString() + ' km') + '</span>' + (c === tg ? '<span></span>' : arrow(bearing(c, tg))) + '</div>'; }).join('') + '</div>';
+  }
+  function guessesOf(list, tg) { return list.map(function (n) { var c = find(n); return c ? { e: c, col: col(c === tg ? 0 : dist(c, tg)) } : null; }).filter(Boolean); }
+  function globeHtml(play) {
+    return '<div class="gtop"><div class="seg" role="group" aria-label="Map type"><button type="button" data-gm="globe" aria-pressed="' + (G.mode === 'globe') + '">Globe</button><button type="button" data-gm="map" aria-pressed="' + (G.mode === 'map') + '">Map</button></div>' + (play ? '<div class="leg">close<i style="background:#ff4d3d"></i><i style="background:#ff8f3a"></i><i style="background:#ffcf3f"></i><i style="background:#8fd6a5"></i><i style="background:#4fa3d9"></i>far</div>' : '') + '</div>' +
+      '<div class="gwrap"><canvas id="gc" aria-label="World globe"></canvas><div class="gctl"><button type="button" id="gzi" aria-label="Zoom in">+</button><button type="button" id="gzo" aria-label="Zoom out">&minus;</button></div></div>';
+  }
+  Arc.run({
+    gid: 'geo', title: 'Country Hunt', score: score,
+    intro: 'A mystery country is hiding on a real globe. Guess a country and you get its <b>color</b> (hot is close, cold is far), the <b>distance</b> and a <b>compass arrow</b> toward the real one. Spin the globe, zoom, tap a country, then press Guess, or just type its name. You have ' + MAXG + ' guesses. You both hunt the same country; fewer guesses wins the round.',
+    settings: [{ key: 'rounds', label: 'Rounds', opts: [[3, '3'], [5, '5']], def: 3 }],
+    start: function (s) { return { rounds: s.rounds }; },
+    label: function (m, id, X) { var st = stage(m, id, X); return { play: 'hunting', wait: 'finished', reveal: 'results', end: 'done' }[st.s] + (st.s === 'end' ? '' : ' (round ' + st.r + ')'); },
+    view: function (m, X) {
+      var me = stage(m, X.ME, X), oi = X.oppOf(m), r = me.r, N = Number(m.rounds), h = '', tg = r <= N ? target(m, r, X) : null, mine = r <= N ? gl(m, r, X.ME, X) : [], after = null;
+      var sig = [r, me.s, mine.length, G.mode, me.s === 'end' ? score(m, X.ME, X) + '-' + score(m, oi, X) + stage(m, oi, X).s : ''].join('|'), head = '<div class="cnt">Round ' + r + ' of ' + N + '</div>';
+      if (me.s === 'play') {
+        var left = MAXG - mine.length, hint = mine.length >= 4 ? '<div class="banner tie">Hint: it is in ' + X.esc(tg.cont) + '</div>' : '';
+        h += head + '<h2>Where in the world?</h2>' + hint + globeHtml(true) + '<div class="sel" id="selc">Tap a country on the globe</div>' + rows(mine, tg, X) + '<div class="cnt">' + left + ' guess' + (left === 1 ? '' : 'es') + ' left</div><form id="gf" class="row" style="flex-wrap:nowrap"><input class="field" id="gin" list="cl" autocomplete="off" placeholder="Type or tap a country"><datalist id="cl">' + CT.map(function (c) { return '<option value="' + X.esc(c.n) + '">'; }).join('') + '</datalist><button class="btn" type="submit">Guess</button></form><p class="msg bad" id="gmsg"></p>';
+        after = function () {
+          var o = { guesses: guessesOf(mine, tg), target: null, onPick: function (e) { document.getElementById('gin').value = e.n; document.getElementById('selc').innerHTML = 'Selected: <b>' + X.esc(e.n) + '</b>'; document.getElementById('gmsg').textContent = ''; } };
+          G.sel = null; mount(o);
+          document.getElementById('gin').addEventListener('input', function () { var e = find(this.value); if (e) { G.sel = e; document.getElementById('selc').innerHTML = 'Selected: <b>' + X.esc(e.n) + '</b>'; o.fly(e.c); } });
+          if (!mine.length) { var gi = document.getElementById('gin'); if (gi && window.matchMedia('(min-width: 700px)').matches) gi.focus(); }
+        };
+      } else if (me.s === 'wait') h += head + '<h2>You finished: ' + (X.g(m, 'rs', r, X.ME) === 'x' ? 'not found' : X.g(m, 'rs', r, X.ME) + ' guesses') + '</h2><p class="muted">Waiting for ' + X.esc(X.nm(m, oi)) + '...</p>';
+      else if (me.s === 'reveal') {
+        var w = winner(m, r, X);
+        h += head + '<h2>It was ' + X.esc(tg.n) + '</h2><div class="banner ' + (w === X.ME ? 'win' : w ? 'lose' : 'tie') + '">' + (w === X.ME ? 'You win this round!' : w ? X.esc(X.nm(m, w)) + ' wins this round.' : 'No winner this round.') + '</div>' + globeHtml(false) + '<div class="two">' + [X.ME, oi].map(function (id) { var rs = X.g(m, 'rs', r, id); return '<div><div class="cnt">' + (id === X.ME ? 'You' : X.esc(X.nm(m, id))) + ': ' + (rs === 'x' ? 'not found' : rs + ' guesses') + '</div>' + rows(gl(m, r, id, X), tg, X) + '</div>'; }).join('') + '</div><div class="row" style="justify-content:center"><button class="btn" data-act="next" type="button">' + (r >= N ? 'See final score' : 'Next round') + '</button></div>';
+        after = function () { G.sel = null; mount({ guesses: guessesOf(mine, tg), target: tg }); };
+      } else { var a = score(m, X.ME, X), b = score(m, oi, X), oe = stage(m, oi, X); if (oe.s !== 'end') h += '<h2>You are done</h2><p class="muted">Waiting for ' + X.esc(X.nm(m, oi)) + '...</p>'; else h += X.finish(m, a, b); }
+      return { sig: sig, html: h, noLeave: me.s === 'end' && stage(m, oi, X).s === 'end', after: after };
+    },
+    submit: function (id, m, X) {
+      if (id !== 'gf') return; var r = X.roundOf(m, X.ME), tg = target(m, r, X), list = gl(m, r, X.ME, X), c = find(document.getElementById('gin').value), el = document.getElementById('gmsg');
+      if (!c) { el.textContent = 'Tap a country on the globe or pick one from the list.'; return; } if (list.indexOf(c.n) >= 0) { el.textContent = 'You already guessed ' + c.n + '.'; return; }
+      list.push(c.n); X.set(['gl', 'r' + r, X.ME], list.join('|'));
+      if (c === tg) X.set(['rs', 'r' + r, X.ME], list.length); else if (list.length >= MAXG) X.set(['rs', 'r' + r, X.ME], 'x');
+    },
+    click: function (a, t, m, X) { if (a === 'next') X.nextRound(m); }
+  });
+})();
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

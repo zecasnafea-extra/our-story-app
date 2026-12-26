@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reversi</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+.cnt { text-align: center; font: 800 14px var(--ui); color: var(--muted); }
+.rv { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; max-width: 440px; margin: 10px auto; width: 100%; background: #2f8f5b; border: 4px solid var(--ink); border-radius: 16px; padding: 6px; box-shadow: var(--pop); }
+.rc { aspect-ratio: 1; border: 0; padding: 0; border-radius: 6px; background: #3fa96f; position: relative; cursor: default; display: grid; place-items: center; }
+.rc.ok { cursor: pointer; } .rc.ok::after { content: ""; width: 26%; height: 26%; border-radius: 50%; background: rgba(255,255,255,.55); } .rc.ok:hover { background: #55c283; }
+.dk { width: 82%; height: 82%; border-radius: 50%; border: 2px solid var(--ink); box-shadow: 0 2px 0 var(--ink); }
+.dk.fl { animation: rflip .5s ease; } .dk.new { animation: rdrop .35s ease-out; }
+@keyframes rflip { 0% { transform: scaleX(1); } 50% { transform: scaleX(0); } 100% { transform: scaleX(1); } }
+@keyframes rdrop { from { transform: scale(1.8); opacity: 0; } to { transform: none; opacity: 1; } }
+.sc { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 6px; }
+.sc span { display: inline-flex; align-items: center; gap: 8px; border: 2px solid var(--ink); border-radius: 999px; background: var(--card); padding: 4px 14px 4px 6px; font: 800 15px var(--ui); } .sc i { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--ink); } .sc .t { background: var(--sun); }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Reversi</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script src="arc.js"></script>
+<script>
+(function () {
+  var D = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
+  function flips(b, i, p) {
+    if (b[i] !== -1) return []; var r = Math.floor(i / 8), c = i % 8, out = [];
+    D.forEach(function (d) { var rr = r + d[0], cc = c + d[1], line = [];
+      while (rr >= 0 && rr < 8 && cc >= 0 && cc < 8 && b[rr * 8 + cc] === 1 - p) { line.push(rr * 8 + cc); rr += d[0]; cc += d[1]; }
+      if (line.length && rr >= 0 && rr < 8 && cc >= 0 && cc < 8 && b[rr * 8 + cc] === p) out = out.concat(line); });
+    return out;
+  }
+  function legal(b, p) { var o = []; for (var i = 0; i < 64; i++) if (flips(b, i, p).length) o.push(i); return o; }
+  function replay(mv) {
+    var b = []; for (var i = 0; i < 64; i++) b.push(-1); b[27] = 1; b[36] = 1; b[28] = 0; b[35] = 0;
+    var turn = 0, ch = [], last = -1;
+    mv.forEach(function (x) { if (x === 'p') { turn = 1 - turn; ch = []; last = -1; return; } var n = Number(x), f = flips(b, n, turn); b[n] = turn; f.forEach(function (k) { b[k] = turn; }); ch = f; last = n; turn = 1 - turn; });
+    var over = !legal(b, turn).length && !legal(b, 1 - turn).length;
+    return { b: b, turn: turn, ch: ch, last: last, over: over, n0: b.filter(function (v) { return v === 0; }).length, n1: b.filter(function (v) { return v === 1; }).length };
+  }
+  function parse(m) { return m.moves ? String(m.moves).split(',') : []; }
+  window.__rv = { replay: replay, legal: legal, flips: flips };
+  Arc.run({
+    gid: 'reversi', title: 'Reversi',
+    intro: 'Place a disc so it traps one or more of your friend\'s discs in a straight line. Trapped discs flip to your color. If you have no move you pass. When nobody can move, <b>the most discs wins</b>. The player who starts alternates when you press Play again.',
+    start: function () { return { moves: '' }; },
+    label: function (m, id, X) { var s = replay(parse(m)); if (s.over) return 'game over'; return X.pl(m)[s.turn] === id ? 'their turn' : 'waiting'; },
+    view: function (m, X) {
+      var mv = parse(m), s = replay(mv), P = X.pl(m), cols = [X.color(P[0]), X.color(P[1])], me = P.indexOf(X.ME), mine = !s.over && s.turn === me, lg = mine ? legal(s.b, me) : [], ch = {}, h = '';
+      s.ch.forEach(function (k) { ch[k] = 1; });
+      h += '<div class="cnt">' + (s.over ? 'Game over' : mine ? (lg.length ? 'Your turn: tap a dot' : 'You have no move') : X.esc(X.nm(m, P[s.turn])) + ' is thinking...') + '</div><div class="rv">';
+      for (var i = 0; i < 64; i++) { var v = s.b[i], ok = lg.indexOf(i) >= 0;
+        h += '<button class="rc' + (ok ? ' ok' : '') + '" type="button"' + (ok ? ' data-act="put" data-i="' + i + '"' : ' disabled') + ' aria-label="Cell ' + (i + 1) + '">' + (v >= 0 ? '<span class="dk' + (ch[i] ? ' fl' : '') + (i === s.last ? ' new' : '') + '" style="background:' + cols[v] + '"></span>' : '') + '</button>'; }
+      h += '</div><div class="sc"><span><i style="background:' + cols[0] + '"></i>' + X.esc(X.nm(m, P[0])) + ' ' + s.n0 + '</span><span><i style="background:' + cols[1] + '"></i>' + X.esc(X.nm(m, P[1])) + ' ' + s.n1 + '</span></div>';
+      if (mine && !lg.length) h += '<div class="row" style="justify-content:center;margin-top:10px"><button class="btn" data-act="pass" type="button">Pass</button></div>';
+      if (s.over) { var a = me === 0 ? s.n0 : s.n1, b2 = me === 0 ? s.n1 : s.n0; h += X.finish(m, a, b2, 'Final count ' + s.n0 + ' to ' + s.n1 + '.'); }
+      return { sig: mv.join(','), html: h, noLeave: s.over };
+    },
+    click: function (a, t, m, X) {
+      var mv = parse(m), s = replay(mv); if (s.over || X.pl(m)[s.turn] !== X.ME) return; var me = s.turn;
+      if (a === 'put') { var i = Number(t.dataset.i); if (!flips(s.b, i, me).length) return; mv.push(String(i)); X.patch({ moves: mv.join(',') }); }
+      else if (a === 'pass') { if (legal(s.b, me).length) return; mv.push('p'); X.patch({ moves: mv.join(',') }); }
+    }
+  });
+})();
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

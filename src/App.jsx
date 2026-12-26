@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import PlayTab from './components/Pages/PlayTab';
+import { Effects } from './components/ui';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import Auth from './components/Auth/Auth';
 import Navigation from './components/Navigation/Navigation';
@@ -11,16 +13,23 @@ import Wishes from './components/Pages/Wishes';
 import Cycle from './components/Pages/Cycle';
 
 const pages = {
-  home: ['Our Story', Home], watch: ['Watch & Play', Watch], dates: ['Dates', Dates],
+  home: ['Our Story', Home], watch: ['Watch & Play', Watch], play: ['Play', PlayTab], dates: ['Dates', Dates],
   journey: ['Journey', Journey], wishes: ['Wish jar', Wishes], cycle: ['Cycle', Cycle],
 };
 
 const AppContent = () => {
   const { currentUser } = useAuth();
-  const [tab, setTab] = useState('home');
+  // Reopen where you were, so a reload does not send you back to Home.
+  const [tab, setTab] = useState(() => {
+    try { const last = sessionStorage.getItem('tab'); return pages[last] ? last : 'home'; } catch { return 'home'; }
+  });
   if (!currentUser) return <Auth />;
   const [title, Page] = pages[tab];
-  const go = (next) => { setTab(next); window.scrollTo(0, 0); };
+  const go = (next) => {
+    setTab(next);
+    window.scrollTo(0, 0);
+    try { sessionStorage.setItem('tab', next); } catch { /* private mode */ }
+  };
   return (
     <>
       <header className="topbar">
@@ -32,6 +41,7 @@ const AppContent = () => {
       </header>
       <main className="page"><Page go={go} /></main>
       <Navigation active={tab} go={go} />
+      <Effects />
     </>
   );
 };

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rock Paper Scissors</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+.cnt { text-align: center; font: 800 14px var(--ui); color: var(--muted); }
+.hands { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin: 10px 0; }
+.hb { width: 96px; height: 96px; border: 2px solid var(--ink); border-radius: 22px; background: #fff; box-shadow: 0 4px 0 var(--ink); font-size: 44px; display: grid; place-items: center; cursor: pointer; padding: 0; } .hb .emo { width: 56px; height: 56px; }
+.hb:hover:not(:disabled) { transform: translateY(-3px); } .hb:disabled { cursor: default; opacity: .55; } .hb.me { background: var(--sun); opacity: 1; }
+.rv2 { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; text-align: center; margin: 8px 0; } .rv2 .hb { margin: 0 auto; cursor: default; animation: rpop .4s cubic-bezier(.3,1.6,.5,1); } .rv2 .hb.w { background: var(--mint); } @keyframes rpop { from { transform: scale(.4) rotate(-20deg); } to { transform: none; } }
+.rv2 b { font: 700 22px var(--head); }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Rock Paper Scissors</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script src="arc.js"></script>
+<script>
+(function () {
+  var E = { r: '\u270A', p: '\u270B', s: '\u270C\uFE0F' }, BEAT = { r: 's', s: 'p', p: 'r' };
+  function rd(m, n, id, X) { return X.g(m, 'pk', n, id); }
+  function round(m, X) { var P = X.pl(m), n = 1; while (X.has(rd(m, n, P[0], X)) && X.has(rd(m, n, P[1], X))) n++; return n; }
+  function tally(m, X) { var P = X.pl(m), t = [0, 0], n; for (n = 1; n <= 99; n++) { var a = rd(m, n, P[0], X), b = rd(m, n, P[1], X); if (!X.has(a) || !X.has(b)) break; if (a !== b) t[BEAT[a] === b ? 0 : 1]++; } return t; }
+  Arc.run({
+    gid: 'rps', title: 'Rock Paper Scissors',
+    intro: 'Both of you pick in secret; the picks are revealed together. Rock beats scissors, scissors beat paper, paper beats rock. First to the target wins the match. Perfect for talking trash on voice chat.',
+    settings: [{ key: 'to', label: 'First to', opts: [[2, '2 wins'], [3, '3 wins'], [5, '5 wins']], def: 3 }],
+    start: function (s) { return { to: s.to }; },
+    label: function (m, id, X) { var t = tally(m, X); return Math.max(t[0], t[1]) >= Number(m.to) ? 'game over' : 'round ' + round(m, X); },
+    view: function (m, X) {
+      var P = X.pl(m), me = P.indexOf(X.ME), oi = P[1 - me], t = tally(m, X), T = Number(m.to), n = round(m, X), over = Math.max(t[0], t[1]) >= T, h = '';
+      h += '<div class="cnt">First to ' + T + ' &middot; ' + X.esc(X.nm(m, P[0])) + ' ' + t[0] + ' : ' + t[1] + ' ' + X.esc(X.nm(m, P[1])) + '</div>';
+      var prev = n - 1, pa = prev ? rd(m, prev, P[me], X) : '', pb = prev ? rd(m, prev, oi, X) : '';
+      if (prev && X.has(pa) && X.has(pb)) { var res = pa === pb ? 'Draw, go again' : BEAT[pa] === pb ? 'You win round ' + prev : X.esc(X.nm(m, oi)) + ' wins round ' + prev;
+        h += '<div class="rv2"><div><div class="hb' + (BEAT[pa] === pb ? ' w' : '') + '">' + E[pa] + '</div>You</div><b>vs</b><div><div class="hb' + (BEAT[pb] === pa ? ' w' : '') + '">' + E[pb] + '</div>' + X.esc(X.nm(m, oi)) + '</div></div><p class="cnt">' + res + '</p>'; }
+      if (over) { h += X.finish(m, t[me], t[1 - me], ''); return { sig: 'o' + t.join('-') + prev, html: h, noLeave: true }; }
+      var mine = rd(m, n, X.ME, X), theirs = rd(m, n, oi, X), done = X.has(mine);
+      h += '<h2 style="text-align:center">Round ' + n + '</h2><div class="hands">' + ['r', 'p', 's'].map(function (k) { return '<button class="hb' + (mine === k ? ' me' : '') + '" type="button" data-act="pick" data-k="' + k + '"' + (done ? ' disabled' : '') + ' aria-label="' + ({ r: 'Rock', p: 'Paper', s: 'Scissors' })[k] + '">' + E[k] + '</button>'; }).join('') + '</div>' +
+        '<p class="cnt">' + (done ? (X.has(theirs) ? 'Revealing...' : 'Locked in. Waiting for ' + X.esc(X.nm(m, oi)) + '...') : X.has(theirs) ? X.esc(X.nm(m, oi)) + ' has picked. Your turn!' : 'Pick one') + '</p>';
+      return { sig: [n, mine, X.has(theirs) ? 1 : 0, t.join('-')].join('|'), html: h, noLeave: false };
+    },
+    click: function (a, t, m, X) { if (a !== 'pick') return; var n = round(m, X); if (X.has(rd(m, n, X.ME, X))) return; X.set(['pk', 'r' + n, X.ME], t.dataset.k); }
+  });
+})();
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

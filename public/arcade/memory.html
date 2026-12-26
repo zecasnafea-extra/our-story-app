@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Memory Match</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+.board { display: grid; gap: 8px; max-width: 460px; margin: 0 auto; width: 100%; }
+.mc { aspect-ratio: 1; border: 2px solid var(--line); border-radius: 14px; background: repeating-linear-gradient(45deg, #cbbfe6, #cbbfe6 8px, #b8aadb 8px, #b8aadb 16px); box-shadow: var(--pop); display: grid; place-items: center; font-size: clamp(22px, 7vw, 40px); padding: 0; cursor: pointer; transition: transform .12s; }
+.mc:hover:not(:disabled) { transform: translateY(-3px); }
+.mc:disabled { cursor: default; }
+.mc.up { background: #fff; animation: mflip .35s ease; }
+@keyframes mflip { 0% { transform: rotateY(90deg) scale(.9); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .mc.up { animation: none; } }
+.mc.blue { background: #cfe2ff; } .mc.pink { background: #ffd3e6; }
+.mc.up:not(.blue):not(.pink) { background: var(--sun); }
+.score { display: flex; justify-content: center; gap: 18px; font: 700 18px var(--head); }
+.log { text-align: center; color: var(--muted); font-weight: 800; min-height: 20px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Memory Match</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script>
+(function () {
+  var $ = function (s) { return document.querySelector(s); };
+  var GID = 'memory', ME = Duo.pid;
+  var EM = ['🐶', '🐱', '🦊', '🐼', '🐸', '🦁', '🐙', '🦄', '🐢', '🐝', '🍎', '🍕', '⚽', '🚀', '🎸', '🌈', '⭐', '🍩'];
+  var S, pairs = 8, awarded = {}, lastSig = '', resolving = '';
+  $('#back').href = Duo.backLink();
+  function esc(t) { return Duo.esc(t); }
+  function pl(m) { return String(m.players).split(','); }
+  function oppOf(m) { return pl(m).filter(function (x) { return x !== ME; })[0]; }
+  function nm(m, id) { return (m.names && m.names[id]) || 'Player'; }
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), x = a[i]; a[i] = a[j]; a[j] = x; } return a; }
+  function cards(m) { return String(m.cards).split(',').map(Number); }
+  function idx(v) { return (v === '' || v === undefined || v === null) ? -1 : Number(v); }
+  function count(m, who) { var o = String(m.own || ''), n = 0, ch = String(pl(m).indexOf(who) + 1); for (var i = 0; i < o.length; i++) if (o.charAt(i) === ch) n++; return n / 2; }
+  function resolve(m) {
+    var c = cards(m), a = idx(m.f1), b = idx(m.f2), own = String(m.own), mt = c[a] === c[b], k = pl(m).indexOf(m.turn) + 1, oi = oppOf2(m, m.turn);
+    var p = { f1: '', f2: '' };
+    if (mt) { own = own.slice(0, a) + k + own.slice(a + 1); own = own.slice(0, b) + k + own.slice(b + 1); p.own = own; p.lg = nm(m, m.turn) + ' found a pair! Goes again.'; if (own.indexOf('0') < 0) { p.phase = 'done'; var s1 = (own.split('1').length - 1) / 2, s2 = (own.split('2').length - 1) / 2; p.winner = s1 === s2 ? 'tie' : (s1 > s2 ? pl(m)[0] : pl(m)[1]); } }
+    else { p.turn = oi; p.lg = nm(m, m.turn) + ' missed. ' + nm(m, oi) + "'s turn."; }
+    return p;
+  }
+  function oppOf2(m, id) { return pl(m).filter(function (x) { return x !== id; })[0]; }
+  window.__mem = { resolve: resolve };
+  function bar() {
+    var m = S.M, act = S.active(), o = S.opp(), h = '';
+    function pill(id, name, sub) { return '<div class="pill ' + Duo.colorOf(id) + '"><div class="av">' + esc((name || '?').charAt(0).toUpperCase()) + '</div><div style="min-width:0"><b>' + esc(name) + '</b><small>' + sub + '</small></div></div>'; }
+    h += pill(ME, Duo.cfg.name + ' (you)', act ? count(m, ME) + ' pairs' : 'ready');
+    if (act) { var oi = oppOf(m); h += pill(oi, nm(m, oi), count(m, oi) + ' pairs'); }
+    else if (o) h += pill(o.id, o.name, 'here now');
+    else h += '<div class="pill off"><div class="av">?</div><div><b>Waiting</b><small>open the game on their PC</small></div></div>';
+    $('#bar').innerHTML = h;
+    var net = $('#net'); net.className = 'net ' + (S.err ? 'bad' : 'on'); net.lastChild.textContent = S.err ? 'reconnecting' : 'online';
+  }
+  function render() {
+    bar();
+    var st = $('#stage'), m = S.M;
+    if (!Duo.connected()) { st.innerHTML = '<div class="panel"><h2>Not connected</h2><p>Open the lobby and enter your database link and room code first.</p><a class="btn" href="' + esc(Duo.backLink()) + '">Open lobby</a></div>'; return; }
+    if (!S.active()) {
+      var o = S.opp(); lastSig = '';
+      st.innerHTML = '<div class="panel"><h2>Memory Match</h2><p>Take turns flipping two cards. If they match, you keep the pair and flip again. If not, they turn back and it is the other player\'s turn. Whoever collects more pairs wins.</p><div><b style="font-size:14px">Pairs</b><div class="seg" style="margin-top:6px">' + [[8, 'Small (8)'], [12, 'Medium (12)'], [18, 'Large (18)']].map(function (x) { return '<button type="button" data-pairs="' + x[0] + '" aria-pressed="' + (pairs === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div></div><div class="row"><button class="btn" data-act="start" type="button"' + (o ? '' : ' disabled') + '>' + (o ? 'Start with ' + esc(o.name) : 'Waiting for the other player') + '</button>' + (S.joinable() ? '<button class="btn mint" data-act="join" type="button">Join running match</button>' : '') + '</div></div>'; return;
+    }
+    var oi = oppOf(m), c = cards(m), own = String(m.own), f1 = idx(m.f1), f2 = idx(m.f2), mt = m.turn === ME && m.phase === 'play';
+    var sig = [m.id, m.phase, m.turn, f1, f2, own, m.lg].join('|');
+    if (sig !== lastSig) {
+      lastSig = sig;
+      var cols = m.pairs === 8 ? 4 : 6, h = '<div class="panel">';
+      if (m.phase === 'done') {
+        var w = m.winner, won = w === ME; if (won && !awarded[m.id]) { awarded[m.id] = true; Duo.award('memory_' + m.id, 'memory').catch(function () { awarded[m.id] = false; }); }
+        h += '<h2>All pairs found!</h2><div class="banner ' + (w === 'tie' ? 'tie' : won ? 'win' : 'lose') + '">' + (w === 'tie' ? 'It is a tie!' : won ? 'You win!' : esc(nm(m, w)) + ' wins.') + '<br><small>' + count(m, ME) + ' - ' + count(m, oi) + '</small></div>';
+      } else h += '<p style="text-align:center;font-weight:800;margin:0">' + (mt ? (f1 >= 0 ? 'Flip a second card' : 'Your turn: flip a card') : esc(nm(m, oi)) + ' is playing...') + '</p><div class="log">' + esc(m.lg || '') + '</div>';
+      h += '<div class="board" style="grid-template-columns:repeat(' + cols + ',1fr)">';
+      c.forEach(function (e, i) { var up = i === f1 || i === f2, o = own.charAt(i), cls = o !== '0' ? ' up ' + Duo.colorOf(pl(m)[Number(o) - 1]) : (up ? ' up' : ''); h += '<button class="mc' + cls + '" data-i="' + i + '" type="button"' + (!mt || o !== '0' || up || (f2 >= 0) ? ' disabled' : '') + ' aria-label="card ' + (i + 1) + '">' + (o !== '0' || up ? EM[e] : '') + '</button>'; });
+      h += '</div><div class="row" style="justify-content:center">' + (m.phase === 'done' ? '<button class="btn" data-act="start" type="button"' + (S.opp() ? '' : ' disabled') + '>Play again</button><button class="btn alt" data-act="leave" type="button">Close</button>' : '<button class="btn alt sm" data-act="leave" type="button">Leave match</button>') + '</div></div>';
+      st.innerHTML = h;
+    }
+    if (mt && f1 >= 0 && f2 >= 0) {
+      var key = m.id + ':' + f1 + ':' + f2 + ':' + own;
+      if (resolving !== key) { resolving = key; setTimeout(function () { var q = S && S.M; if (!q || q.id !== m.id || idx(q.f1) !== f1 || idx(q.f2) !== f2 || q.turn !== ME) return; S.patch(resolve(q)); }, 1300); }
+    }
+  }
+  function startMatch() {
+    var o = S.opp(); if (!o) return; var names = {}; names[ME] = Duo.cfg.name; names[o.id] = o.name;
+    var d = []; for (var i = 0; i < pairs; i++) d.push(i, i);
+    var sh = shuffle(d); lastSig = ''; resolving = '';
+    S.start({ id: Duo.uid(), players: ME + ',' + o.id, names: names, phase: 'play', turn: ME, pairs: pairs, cards: sh.join(','), own: new Array(sh.length + 1).join('0'), f1: '', f2: '', winner: '', lg: Duo.cfg.name + ' goes first.' }).catch(function () { alert('Could not start. Check the connection.'); });
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-act],[data-i],[data-pairs]'); if (!t) return;
+    if (t.dataset.pairs) { pairs = Number(t.dataset.pairs); lastSig = ''; return render(); }
+    var a = t.dataset.act;
+    if (a === 'start') return startMatch(); if (a === 'join') { lastSig = ''; return S.join(); }
+    if (!S.active()) return; var m = S.M;
+    if (a === 'leave') { lastSig = ''; return S.leave(); }
+    if (t.dataset.i !== undefined && m.phase === 'play' && m.turn === ME) {
+      var i = Number(t.dataset.i), f1 = idx(m.f1), f2 = idx(m.f2);
+      if (String(m.own).charAt(i) !== '0' || f2 >= 0 || i === f1) return;
+      S.patch(f1 < 0 ? { f1: i } : { f2: i });
+    }
+  });
+  S = Duo.session(GID, function () { if (!S) return; render(); });
+  render();
+})();
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

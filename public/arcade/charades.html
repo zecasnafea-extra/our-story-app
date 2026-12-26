@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Word Charades</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+.cnt { text-align: center; font: 800 14px var(--ui); color: var(--muted); }
+.two { display: grid; gap: 14px; grid-template-columns: 1fr; }
+@media (min-width: 700px) { .two { grid-template-columns: 1fr 1fr; } }
+
+.word { font: 700 34px var(--head); text-align: center; background: var(--sun); border: 4px solid var(--line); border-radius: 18px; padding: 14px; box-shadow: var(--pop); text-transform: uppercase; letter-spacing: 2px; }
+.chat { display: grid; gap: 6px; max-height: 260px; overflow: auto; }
+.chat div { border: 2px solid var(--line); border-radius: 12px; padding: 7px 12px; font: 700 15px var(--ui); background: #fff; }
+.chat .g { background: #ffe0e0; margin-left: 30px; } .chat .c { background: #e4dcf7; margin-right: 30px; }
+
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Word Charades</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script src="arc.js"></script>
+<script>
+
+(function () {
+  var BANK = {
+    'Animals': 'elephant,giraffe,penguin,dolphin,kangaroo,octopus,butterfly,crocodile,spider,monkey,shark,owl',
+    'Food': 'pizza,spaghetti,chocolate,watermelon,popcorn,sandwich,pancake,burger,ice cream,banana,cheese',
+    'Places': 'beach,library,hospital,airport,pyramid,castle,desert,volcano,school,museum,zoo',
+    'Actions': 'swimming,cooking,sleeping,dancing,painting,fishing,climbing,sneezing,singing,driving',
+    'Things': 'umbrella,toothbrush,telescope,backpack,scissors,bicycle,keyboard,mirror,guitar,camera',
+    'Jobs': 'doctor,pilot,chef,farmer,teacher,firefighter,astronaut,detective,dentist',
+    'Fun': 'birthday,rainbow,snowman,treasure,vacation,robot,ghost,pirate,fireworks'
+  };
+  var CATS = Object.keys(BANK), MAXC = 10, MAXG = 6;
+  function norm(s) { return String(s).toLowerCase().replace(/[^a-z]/g, ''); }
+  function judge(g, w) { var a = norm(g), b = norm(w); return !!a && (a === b || a.replace(/s$/, '') === b.replace(/s$/, '')); }
+  function leaks(clue, w) { var c = norm(clue), b = norm(w), stem = b.length >= 6 ? b.slice(0, 5) : b; return c.indexOf(stem) >= 0; }
+  window.__ch = { judge: judge, leaks: leaks };
+  function describer(m, r, X) { return X.pl(m)[(r - 1) % 2]; }
+  function rd(m, r) { return (m.rd && m.rd['r' + r]) || null; }
+  function stage(m, id, X) {
+    var r = X.roundOf(m, id); if (r > Number(m.rounds)) return { r: r, s: 'end' };
+    var d = rd(m, r), isD = describer(m, r, X) === id;
+    if (d && X.has(d.ok)) return { r: r, s: 'reveal' };
+    if (isD) return { r: r, s: 'desc' };
+    return { r: r, s: d && d.w ? 'guess' : 'waitw' };
+  }
+  function score(m, id, X) { var t = 0, r; for (r = 1; r <= Number(m.rounds); r++) { var d = rd(m, r); if (!d || !X.has(d.ok)) continue; var D = describer(m, r, X); if ((Number(d.ok) === 1 && D !== id) || (Number(d.ok) === 0 && D === id)) t++; } return t; }
+  function used(m) { var u = {}, r; for (r = 1; r <= Number(m.rounds); r++) { var d = rd(m, r); if (d && d.w) u[d.w] = 1; } return u; }
+  function pickWord(m, r, X) {
+    var rnd = X.rng(X.hash(m.id + ':' + r)), cat = CATS[Math.floor(rnd() * CATS.length)], ws = BANK[cat].split(','), w = ws[Math.floor(rnd() * ws.length)];
+    return { cat: cat, w: w };
+  }
+  Arc.run({
+    gid: 'charades', title: 'Word Charades', score: score,
+    intro: 'One of you gets a secret word and describes it by <b>typing clues</b> (no saying the word itself!). The other types guesses: ' + MAXG + ' tries. Found it: point to the guesser. Missed: point to the describer. Roles swap each round.',
+    settings: [{ key: 'rounds', label: 'Rounds', opts: [[2, '2'], [4, '4'], [6, '6']], def: 4 }],
+    start: function (s) { return { rounds: s.rounds }; },
+    label: function (m, id, X) { var st = stage(m, id, X); return { desc: 'describing', guess: 'guessing', waitw: 'waiting', reveal: 'results', end: 'done' }[st.s] + (st.s === 'end' ? '' : ' (round ' + st.r + ')'); },
+    view: function (m, X) {
+      var me = stage(m, X.ME, X), oi = X.oppOf(m), r = me.r, N = Number(m.rounds), d = rd(m, r), h = '', cl = d ? X.lines(d.cl) : [], gs = d ? X.lines(d.gs) : [];
+      var sig = [r, me.s, cl.length, gs.length, me.s === 'end' ? score(m, X.ME, X) + '-' + score(m, oi, X) + stage(m, oi, X).s : ''].join('|');
+      var head = '<div class="cnt">Round ' + r + ' of ' + N + '</div>';
+      function chat() { var all = [], i; for (i = 0; i < Math.max(cl.length, gs.length); i++) { if (cl[i] !== undefined) all.push('<div class="c">💬 ' + X.esc(cl[i]) + '</div>'); if (gs[i] !== undefined) all.push('<div class="g">🤔 ' + X.esc(gs[i]) + '</div>'); } return all.length ? '<div class="chat" id="chat">' + all.join('') + '</div>' : ''; }
+      if (me.s === 'desc') {
+        if (!d || !d.w) { var pw = pickWord(m, r, X); X.set(['rd', 'r' + r], { cat: pw.cat, w: pw.w }); return { sig: sig + 'x', html: head + '<h2>Getting your word...</h2>' }; }
+        h += head + '<div class="cnt">Describe it to ' + X.esc(X.nm(m, oi)) + ' (' + X.esc(d.cat) + ')</div><div class="word">' + X.esc(d.w) + '</div>' + chat() +
+          '<div class="cnt">' + cl.length + '/' + MAXC + ' clues sent &middot; ' + gs.length + '/' + MAXG + ' guesses made</div><form id="cf" class="row" style="flex-wrap:nowrap"><input class="field" id="cin" maxlength="80" autocomplete="off" placeholder="Type a clue (not the word!)"' + (cl.length >= MAXC ? ' disabled' : '') + '><button class="btn" type="submit"' + (cl.length >= MAXC ? ' disabled' : '') + '>Send</button></form><p class="msg bad" id="cmsg"></p>';
+      } else if (me.s === 'waitw') h += head + '<h2>' + X.esc(X.nm(m, oi)) + ' is getting a word...</h2>';
+      else if (me.s === 'guess') h += head + '<div class="cnt">' + X.esc(X.nm(m, oi)) + ' is describing a word (' + X.esc(d.cat) + ', ' + norm(d.w).length + ' letters)</div>' + chat() + '<div class="cnt">' + (MAXG - gs.length) + ' guess' + (MAXG - gs.length === 1 ? '' : 'es') + ' left</div><form id="gf" class="row" style="flex-wrap:nowrap"><input class="field" id="gin" maxlength="30" autocomplete="off" placeholder="Your guess"><button class="btn" type="submit">Guess</button></form>';
+      else if (me.s === 'reveal') {
+        var ok = Number(d.ok) === 1, isD = describer(m, r, X) === X.ME;
+        h += head + '<div class="word">' + X.esc(d.w) + '</div>' + chat() + '<div class="banner ' + ((ok !== isD) ? 'win' : 'lose') + '">' + (ok ? (isD ? X.esc(X.nm(m, oi)) + ' guessed it!' : 'You guessed it!') : (isD ? 'They missed it. Point to you!' : 'Missed it. Point to ' + X.esc(X.nm(m, oi)) + '.')) + '</div><div class="row" style="justify-content:center"><button class="btn" data-act="next" type="button">' + (r >= N ? 'See final score' : 'Next round') + '</button></div>';
+      } else {
+        var a = score(m, X.ME, X), b = score(m, oi, X), oe = stage(m, oi, X);
+        if (oe.s !== 'end') h += '<h2>You are done</h2><p class="muted">Waiting for ' + X.esc(X.nm(m, oi)) + '...</p>'; else h += X.finish(m, a, b);
+      }
+      return { sig: sig, html: h, noLeave: me.s === 'end' && stage(m, oi, X).s === 'end', after: function () { var c = document.getElementById('chat'); if (c) c.scrollTop = c.scrollHeight; var i = document.getElementById('cin') || document.getElementById('gin'); if (i) { i.value = X.draft[i.id] || ''; i.focus(); } } };
+    },
+    input: function (e, m, X) { if (e.target.id === 'cin' || e.target.id === 'gin') X.draft[e.target.id] = e.target.value; },
+    submit: function (id, m, X) {
+      var r = X.roundOf(m, X.ME), d = rd(m, r);
+      if (id === 'cf') { var v = document.getElementById('cin').value.trim(); if (!v) return; if (leaks(v, d.w)) { document.getElementById('cmsg').textContent = 'No peeking: that clue contains the word.'; return; } X.draft.cin = ''; X.set(['rd', 'r' + r, 'cl'], X.lines(d.cl).concat([v]).join('\n')); }
+      else if (id === 'gf') {
+        var g = document.getElementById('gin').value.trim(); if (!g) return; X.draft.gin = ''; var gs = X.lines(d.gs).concat([g]), ok = judge(g, d.w);
+        X.set(['rd', 'r' + r, 'gs'], gs.join('\n')); if (ok || gs.length >= MAXG) X.set(['rd', 'r' + r, 'ok'], ok ? 1 : 0);
+      }
+    },
+    click: function (a, t, m, X) { if (a === 'next') X.nextRound(m); }
+  });
+})();
+
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

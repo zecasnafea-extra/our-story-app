@@ -87,6 +87,18 @@
   .nav button[aria-current] { @apply text-ink font-bold; }
   .nav button[aria-current] svg { @apply text-berry; }
 
+  .play-frame { position: fixed; left: 0; right: 0; top: calc(62px + env(safe-area-inset-top)); width: 100%; height: calc(100dvh - 140px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); border: 0; border-top: 1.5px solid #2B2622; }
+
+  .toast-slot { @apply fixed inset-x-0 z-40 flex justify-center px-4 pointer-events-none; bottom: calc(88px + env(safe-area-inset-bottom)); }
+  .toast .btn-blush { @apply text-ink; }
+  .toast { @apply pointer-events-auto flex items-center gap-3 bg-ink text-paper rounded-lg pl-4 pr-2 py-2 max-w-full; animation: rise 0.2s ease-out; }
+  .burst { @apply fixed inset-0 z-[60] pointer-events-none overflow-hidden text-berry; }
+  .burst svg { position: absolute; bottom: -30px; animation: float 1.4s ease-out forwards; }
+
+  .legend { @apply flex flex-wrap justify-center gap-x-3 gap-y-1 meta; }
+  .legend i { @apply inline-block w-2.5 h-2.5 rounded-full mr-1 align-middle; }
+  .wheel path[role='button'] { cursor: pointer; }
+
   .sheet-back { @apply fixed inset-0 z-50 flex items-end sm:items-center justify-center; background: rgba(43, 38, 34, 0.5); }
   .sheet { @apply w-full sm:max-w-md max-h-[92vh] overflow-y-auto bg-paper border-ink; border-top-width: 1.5px; border-radius: 16px 16px 0 0; padding: 18px 18px calc(18px + env(safe-area-inset-bottom)); animation: fade 0.2s ease-out; }
   .handle { width: 56px; height: 12px; margin: -8px auto 8px; background: rgba(235, 200, 120, 0.8); transform: rotate(-2deg); }
@@ -94,4 +106,7 @@
 }
 
 @keyframes fade { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+@keyframes rise { from { transform: translateY(8px); opacity: 0; } }
+@keyframes float { to { transform: translateY(-85vh) rotate(20deg); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  .burst { display: none; } }

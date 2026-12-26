@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hangman</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+.gallows { width: min(240px, 60vw); margin: 0 auto; display: block; }
+.gallows .part { display: none; }
+.gallows .part.on { display: inline; animation: pop .25s ease-out; }
+.word { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 6px; }
+.wgroup { display: flex; gap: 6px; }
+.ltr { width: 34px; height: 46px; border-bottom: 5px solid var(--line); display: grid; place-items: center; font: 700 28px var(--head); text-transform: uppercase; }
+.ltr.miss { color: #c2263a; }
+.ltr.mine { color: var(--blue); }
+.gap { width: 14px; }
+.lives { display: flex; justify-content: center; gap: 6px; }
+.lives i { width: 18px; height: 18px; border-radius: 50%; background: var(--coral); border: 2px solid var(--line); }
+.lives i.gone { background: transparent; opacity: .35; }
+.hintline { text-align: center; font-weight: 800; color: var(--muted); }
+.hintline b { background: var(--sun); color: var(--ink); border: 2px solid var(--line); border-radius: 99px; padding: 2px 10px; }
+@media (max-width: 420px) { .ltr { width: 24px; height: 38px; font-size: 22px; } }
+.ltr:not(:empty) { animation: lpop .3s cubic-bezier(.3,1.6,.5,1); } .ltr.miss { animation: lshake .35s; }
+@keyframes lpop { from { transform: translateY(-10px) scale(.5); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes lshake { 0%,100% { transform: none; } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+.lives i.gone { animation: lgone .4s ease-out; } @keyframes lgone { from { transform: scale(1.6); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Hangman</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script src="words.js"></script>
+<script>
+(function () {
+  var $ = function (s) { return document.querySelector(s); };
+  var GID = 'hangman', ME = Duo.pid, MAXMISS = 6;
+  var awarded = {}, S, draft = { word: '', hint: '' }, total = 2, msg = '';
+  $('#back').href = Duo.backLink();
+
+  function toast(t) { var e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { e.hidden = true; }, 1800); }
+  function esc(t) { return Duo.esc(t); }
+  function pl(m) { return String(m.players).split(','); }
+  function setter(m) { return pl(m)[(m.round - 1) % 2]; }
+  function guesser(m) { return pl(m)[m.round % 2]; }
+  function nm(m, id) { return (m.names && m.names[id]) || 'Player'; }
+  function misses(m) { var w = m.word || '', n = 0, seen = {}; (m.guessed || '').split('').forEach(function (c) { if (!seen[c]) { seen[c] = 1; if (w.indexOf(c) < 0) n++; } }); return n; }
+  function solved(m) { var g = m.guessed || ''; return (m.word || '').replace(/ /g, '').split('').every(function (c) { return g.indexOf(c) > -1; }); }
+  function clean(t) { return String(t).toLowerCase().replace(/[^a-z ]+/g, '').replace(/\s+/g, ' ').trim(); }
+
+  /* ---------- drawing ---------- */
+  function svg(n, dead) {
+    var st = 'fill="none" stroke="#2d1b4e" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"';
+    function p(i, inner) { return '<g class="part' + (n >= i ? ' on' : '') + '">' + inner + '</g>'; }
+    return '<svg class="gallows" viewBox="0 0 200 230" role="img" aria-label="' + n + ' of ' + MAXMISS + ' wrong guesses">' +
+      '<g ' + st + '><path d="M20 215h120M50 215V20h95v32"/></g>' +
+      '<g ' + st + '>' +
+      p(1, '<circle cx="145" cy="78" r="26" fill="#ffd6a5"/>' + (dead ? '<path d="M134 70l8 8m0-8l-8 8M148 70l8 8m0-8l-8 8M136 92q9-7 18 0" stroke-width="4"/>' : '<circle cx="137" cy="74" r="2" fill="#2d1b4e"/><circle cx="153" cy="74" r="2" fill="#2d1b4e"/><path d="M137 88q8 6 16 0" stroke-width="4"/>')) +
+      p(2, '<path d="M145 104v58"/>') + p(3, '<path d="M145 118l-30 24"/>') + p(4, '<path d="M145 118l30 24"/>') +
+      p(5, '<path d="M145 162l-26 40"/>') + p(6, '<path d="M145 162l26 40"/>') +
+      '</g></svg>';
+  }
+
+  /* ---------- screens ---------- */
+  function bar() {
+    var m = S.M, act = S.active(), o = S.opp(), h = '';
+    function pill(id, name, color, score, sub) { return '<div class="pill ' + color + '"><div class="av">' + esc((name || '?').charAt(0).toUpperCase()) + '</div><div style="min-width:0"><b>' + esc(name) + '</b><small>' + sub + '</small></div>' + (score == null ? '' : '<div class="sc">' + score + '</div>') + '</div>'; }
+    var my = function (id) { return act && m.score ? (m.score[id] || 0) : null; };
+    h += pill(ME, Duo.cfg.name + ' (you)', Duo.colorOf(ME), my(ME), act ? (m.phase === 'done' ? 'match over' : (setter(m) === ME ? 'choosing the word' : 'guessing')) : 'ready');
+    if (act) { var oid = pl(m).filter(function (x) { return x !== ME; })[0]; h += pill(oid, nm(m, oid), Duo.colorOf(oid), my(oid), setter(m) === oid ? 'choosing the word' : 'guessing'); }
+    else if (o) h += pill(o.id, o.name, Duo.colorOf(o.id), null, 'here now');
+    else h += '<div class="pill off"><div class="av">?</div><div><b>Waiting</b><small>open Hangman on their PC</small></div></div>';
+    $('#bar').innerHTML = h;
+    var net = $('#net'); net.className = 'net ' + (S.err ? 'bad' : 'on'); net.lastChild.textContent = S.err ? 'reconnecting' : 'online';
+  }
+  function render() {
+    bar();
+    var st = $('#stage');
+    if (!Duo.connected()) { st.innerHTML = '<div class="panel"><h2>Not connected</h2><p>Open the lobby and enter your database link and room code first.</p><a class="btn" href="' + esc(Duo.backLink()) + '">Open lobby</a></div>'; return; }
+    if (!S.active()) { st.innerHTML = startHTML(); return; }
+    var m = S.M;
+    if (m.phase === 'set') st.innerHTML = setter(m) === ME ? setHTML(m) : '<div class="panel"><h2>Round ' + m.round + ' of ' + m.total + '</h2><p>' + esc(nm(m, setter(m))) + ' is choosing a word or phrase. Get ready to guess!</p><div class="big">...</div></div>' + leaveHTML();
+    else if (m.phase === 'guess') st.innerHTML = playHTML(m, false);
+    else if (m.phase === 'reveal') st.innerHTML = playHTML(m, true);
+    else st.innerHTML = doneHTML(m);
+    var f = st.querySelector('[data-focus]'); if (f && document.activeElement !== f) f.focus();
+  }
+  function leaveHTML() { return '<div class="row" style="justify-content:center"><button class="btn alt sm" data-act="leave" type="button">Leave match</button></div>'; }
+  function startHTML() {
+    var o = S.opp(), h = '<div class="panel"><h2>Hangman</h2><p>Take turns: one of you picks a secret word or <b>phrase</b> (spaces are allowed), the other guesses letters. Six wrong guesses and the drawing is complete. The guesser wins the round by solving it, otherwise the word-picker wins it. Most rounds wins the match, and equal rounds go to whoever made fewer wrong guesses.</p>';
+    h += '<div><b style="font-size:14px">Rounds (each player picks equally)</b><div class="seg" id="seg" style="margin-top:6px">' + [2, 4, 6].map(function (n) { return '<button type="button" data-total="' + n + '" aria-pressed="' + (total === n) + '">' + n + '</button>'; }).join('') + '</div></div>';
+    h += '<div class="row"><button class="btn" data-act="start" type="button"' + (o ? '' : ' disabled') + '>' + (o ? 'Start with ' + esc(o.name) : 'Waiting for the other player') + '</button>';
+    if (S.joinable()) h += '<button class="btn mint" data-act="join" type="button">Join running match</button>';
+    h += '</div><p class="msg bad">' + esc(msg) + '</p></div>';
+    return h;
+  }
+  function setHTML(m) {
+    return '<div class="panel"><h2>Round ' + m.round + ' of ' + m.total + ': your turn to pick</h2><p>Choose a word or phrase for ' + esc(nm(m, guesser(m))) + '. Letters and spaces only, up to 30 characters.</p>' +
+      '<label class="lab">Secret word or phrase<input class="field" id="inWord" data-focus type="text" autocomplete="off" maxlength="30" value="' + esc(draft.word) + '" placeholder="e.g. rubber duck"></label>' +
+      '<label class="lab">Hint for the guesser (optional)<input class="field" id="inHint" type="text" autocomplete="off" maxlength="24" value="' + esc(draft.hint) + '" placeholder="e.g. something in the bath"></label>' +
+      '<div class="row"><button class="btn" data-act="setword" type="button">Lock it in</button><button class="btn alt" data-act="random" type="button">Random</button></div><p class="msg bad">' + esc(msg) + '</p></div>' + leaveHTML();
+  }
+  function playHTML(m, reveal) {
+    var me = ME, g = guesser(m), s = setter(m), mine = g === me, n = misses(m), won = solved(m), over = reveal;
+    var dead = over && m.result === 'hanged';
+    var h = '<div class="panel">';
+    h += '<div class="hintline">Round ' + m.round + ' of ' + m.total + (m.hint ? ' &middot; hint: <b>' + esc(m.hint) + '</b>' : '') + '</div>';
+    h += svg(Math.min(n, MAXMISS), dead);
+    h += '<div class="lives" aria-label="' + (MAXMISS - n) + ' guesses left">' + Array.apply(null, Array(MAXMISS)).map(function (_, i) { return '<i class="' + (i < n ? 'gone' : '') + '"></i>'; }).join('') + '</div>';
+    var words = (m.word || '').split(' ');
+    h += '<div class="word">' + words.map(function (wd) {
+      return '<div class="wgroup">' + wd.split('').map(function (c) {
+        var got = (m.guessed || '').indexOf(c) > -1, show = got || over || s === me;
+        return '<div class="ltr' + (over && !got ? ' miss' : '') + (!got && s === me && !over ? ' mine' : '') + '">' + (show ? c : '') + '</div>';
+      }).join('') + '</div>';
+    }).join('<div class="gap"></div>') + '</div>';
+    if (!over) {
+      h += '<div class="kb" id="kb">' + 'abcdefghijklmnopqrstuvwxyz'.split('').map(function (c) {
+        var used = (m.guessed || '').indexOf(c) > -1, hit = used && (m.word || '').indexOf(c) > -1;
+        return '<button class="k' + (used ? (hit ? ' hit' : ' miss') : '') + '" data-k="' + c + '" type="button"' + (used || !mine ? ' disabled' : '') + '>' + c + '</button>';
+      }).join('') + '</div>';
+      h += '<p class="muted" style="text-align:center">' + (mine ? 'Your turn: tap or type a letter.' : 'Watching ' + esc(nm(m, g)) + ' guess. Your word is shown in blue.') + '</p>';
+    } else {
+      var winnerId = m.result === 'solved' ? g : s;
+      h += '<div class="banner ' + (winnerId === me ? 'win' : 'lose') + '">' + (m.result === 'solved' ? (mine ? 'You solved it!' : esc(nm(m, g)) + ' solved it.') : (mine ? 'Out of guesses. The word was "' + esc(m.word) + '".' : esc(nm(m, g)) + ' got hanged!')) + '<br><small>Point to ' + (winnerId === me ? 'you' : esc(nm(m, winnerId))) + '</small></div>';
+      h += '<div class="row" style="justify-content:center"><button class="btn" data-act="next" type="button">Next round</button></div>';
+    }
+    return h + '</div>' + (over ? '' : leaveHTML());
+  }
+  function doneHTML(m) {
+    var ids = pl(m), a = ids[0], b = ids[1], sa = m.score[a] || 0, sb = m.score[b] || 0, wa = (m.wrong || {})[a] || 0, wb = (m.wrong || {})[b] || 0, w = null;
+    if (sa !== sb) w = sa > sb ? a : b; else if (wa !== wb) w = wa < wb ? a : b;
+    var cls = w === null ? 'tie' : (w === ME ? 'win' : 'lose');
+    var t = w === null ? 'It is a tie!' : (w === ME ? 'You win the match!' : esc(nm(m, w)) + ' wins the match.');
+    if (w === ME && !awarded[m.id]) { awarded[m.id] = true; Duo.award('hangman_' + m.id, 'hangman').catch(function () { awarded[m.id] = false; }); }
+    var tb = (sa === sb && w !== null) ? '<br><small>Same rounds, so fewer wrong guesses decided it (' + wa + ' vs ' + wb + ')</small>' : '';
+    return '<div class="panel"><h2>Match over</h2><div class="banner ' + cls + '">' + t + tb + '</div><div class="big">' + esc(nm(m, a)) + ' ' + sa + ' &ndash; ' + sb + ' ' + esc(nm(m, b)) + '</div><div class="row" style="justify-content:center"><button class="btn" data-act="start" type="button"' + (S.opp() ? '' : ' disabled') + '>Play again</button><button class="btn alt" data-act="leave" type="button">Close</button></div></div>';
+  }
+
+  /* ---------- actions ---------- */
+  function startMatch() {
+    var o = S.opp(); if (!o) return;
+    var names = {}, score = {}, wrong = {}; names[ME] = Duo.cfg.name; names[o.id] = o.name; score[ME] = 0; score[o.id] = 0; wrong[ME] = 0; wrong[o.id] = 0;
+    msg = ''; draft = { word: '', hint: '' };
+    S.start({ id: Duo.uid(), players: ME + ',' + o.id, total: total, round: 1, phase: 'set', word: '', hint: '', guessed: '', result: '', names: names, score: score, wrong: wrong }).catch(function () { toast('Could not start. Check the connection.'); });
+  }
+  function lockWord() {
+    var w = clean($('#inWord').value), hint = $('#inHint').value.trim().slice(0, 24);
+    draft = { word: $('#inWord').value, hint: hint };
+    if (w.replace(/ /g, '').length < 2) { msg = 'Use at least 2 letters (a-z and spaces only).'; return render(); }
+    msg = ''; draft = { word: '', hint: '' };
+    S.patch({ word: w, hint: hint, guessed: '', result: '', phase: 'guess' });
+  }
+  function randomWord() {
+    var c = Words.cats, keys = Object.keys(c), r = Math.random();
+    if (r < 0.5) { draft = { word: Words.phrases[Math.floor(Math.random() * Words.phrases.length)], hint: 'phrase' }; }
+    else { var k = keys[Math.floor(Math.random() * keys.length)], l = c[k]; draft = { word: l[Math.floor(Math.random() * l.length)], hint: k.toLowerCase() }; }
+    msg = ''; render();
+  }
+  function guess(ch) {
+    var m = S.M; if (!S.active() || m.phase !== 'guess' || guesser(m) !== ME) return;
+    if (!/^[a-z]$/.test(ch) || (m.guessed || '').indexOf(ch) > -1) return;
+    var g = (m.guessed || '') + ch, probe = { word: m.word, guessed: g }, n = misses(probe), ok = solved(probe), dead = n >= MAXMISS;
+    if (!ok && !dead) { S.patch({ guessed: g }); return; }
+    var score = Object.assign({}, m.score), wrong = Object.assign({}, m.wrong), win = ok ? ME : setter(m);
+    score[win] = (score[win] || 0) + 1; wrong[ME] = (wrong[ME] || 0) + n;
+    S.patch({ guessed: g, result: ok ? 'solved' : 'hanged', score: score, wrong: wrong, phase: m.round >= m.total ? 'done' : 'reveal' });
+  }
+  function next() { var m = S.M; if (m.phase !== 'reveal') return; S.patch({ round: m.round + 1, phase: 'set', word: '', hint: '', guessed: '', result: '' }); }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-act],[data-k],[data-total]'); if (!t) return;
+    if (t.dataset.k) return guess(t.dataset.k);
+    if (t.dataset.total) { total = Number(t.dataset.total); return render(); }
+    var a = t.dataset.act;
+    if (a === 'start') startMatch(); else if (a === 'join') S.join(); else if (a === 'leave') S.leave();
+    else if (a === 'setword') lockWord(); else if (a === 'random') randomWord(); else if (a === 'next') next();
+  });
+  document.addEventListener('input', function (e) { if (e.target.id === 'inWord') draft.word = e.target.value; if (e.target.id === 'inHint') draft.hint = e.target.value; });
+  document.addEventListener('keydown', function (e) {
+    if (e.target.tagName === 'INPUT') { if (e.key === 'Enter' && e.target.id.indexOf('in') === 0) lockWord(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var k = e.key.toLowerCase(); if (k.length === 1) guess(k);
+  });
+
+  S = Duo.session(GID, function (why) {
+    if (!S) return;
+    if (why === 'presence' && S.active() && S.M.phase === 'set' && setter(S.M) === ME) { bar(); return; }
+    render();
+  });
+  render();
+})();
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

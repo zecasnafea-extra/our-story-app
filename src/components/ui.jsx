@@ -100,3 +100,49 @@ export const Empty = ({ children, action, onAction }) => (
     {action && <button type="button" className="btn-blush mt-3" onClick={onAction}>{action}</button>}
   </div>
 );
+
+// Small notices and celebrations, fired from anywhere.
+export const toast = (message, undo) => window.dispatchEvent(new CustomEvent('toast', { detail: { message, undo } }));
+export const celebrate = () => window.dispatchEvent(new Event('celebrate'));
+
+export const Effects = () => {
+  const [note, setNote] = useState(null);
+  const [burst, setBurst] = useState(0);
+  useEffect(() => {
+    const show = (e) => setNote({ ...e.detail, id: Date.now() });
+    const party = () => setBurst(Date.now());
+    window.addEventListener('toast', show);
+    window.addEventListener('celebrate', party);
+    return () => { window.removeEventListener('toast', show); window.removeEventListener('celebrate', party); };
+  }, []);
+  useEffect(() => {
+    if (!note) return undefined;
+    const t = setTimeout(() => setNote(null), 6000);
+    return () => clearTimeout(t);
+  }, [note]);
+  useEffect(() => {
+    if (!burst) return undefined;
+    const t = setTimeout(() => setBurst(0), 1800);
+    return () => clearTimeout(t);
+  }, [burst]);
+  return createPortal(
+    <>
+      <div role="status" className="toast-slot">
+        {note && (
+          <div className="toast">
+            <span className="min-w-0 truncate">{note.message}</span>
+            {note.undo && <button type="button" className="btn-blush" onClick={() => { attempt(note.undo); setNote(null); }}>Undo</button>}
+          </div>
+        )}
+      </div>
+      {burst > 0 && (
+        <div key={burst} className="burst" aria-hidden="true">
+          {Array.from({ length: 18 }, (_, i) => (
+            <Heart key={i} size={12 + (i % 3) * 6} fill="currentColor" style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i % 6) * 0.08}s` }} />
+          ))}
+        </div>
+      )}
+    </>,
+    document.body,
+  );
+};

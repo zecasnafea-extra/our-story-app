@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Guess the Person</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+.kind { justify-self: center; font: 700 15px var(--head); background: var(--sun); border: 2px solid var(--line); border-radius: 99px; padding: 4px 16px; box-shadow: var(--pop); }
+.stat { display: flex; justify-content: center; gap: 18px; font-weight: 800; color: var(--muted); }
+.stat b { color: var(--ink); }
+.log { display: grid; gap: 6px; max-height: 300px; overflow-y: auto; }
+.qa { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 8px 12px; border: 2px solid var(--line); border-radius: 14px; background: var(--cream); font-weight: 800; }
+.qa .n { font: 700 14px var(--head); color: var(--muted); }
+.chip { font: 800 12px var(--ui); padding: 3px 10px; border-radius: 99px; border: 2px solid var(--line); background: #fff; }
+.chip.y { background: var(--mint); } .chip.n { background: #ffd0d0; } .chip.s { background: var(--sun); } .chip.d { background: var(--lav); }
+.qa.g { background: #e9f1ff; }
+.ask { display: flex; gap: 10px; }
+.ask .field { flex: 1; }
+.answers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.secret { text-align: center; font: 700 22px var(--head); background: #f1e8ff; border: 2px solid var(--line); border-radius: 14px; padding: 8px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Guess the Person</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script>
+(function () {
+  var $ = function (s) { return document.querySelector(s); };
+  var GID = 'person', ME = Duo.pid, MAXQ = 20, MAXG = 3;
+  var CATS = {
+    'Celebrities': ['Taylor Swift', 'Cristiano Ronaldo', 'Lionel Messi', 'Beyonce', 'Tom Hanks', 'Rihanna', 'Shakira', 'Dwayne Johnson', 'Will Smith', 'Mohamed Salah', 'Zendaya', 'Keanu Reeves'],
+    'Fictional characters': ['Harry Potter', 'Sherlock Holmes', 'Spider-Man', 'Elsa', 'Mickey Mouse', 'Darth Vader', 'Simba', 'Mario', 'Pikachu', 'Batman', 'Shrek', 'Hermione Granger'],
+    'Historical figures': ['Cleopatra', 'Albert Einstein', 'Napoleon Bonaparte', 'Leonardo da Vinci', 'Nelson Mandela', 'Isaac Newton', 'Marie Curie', 'Julius Caesar', 'Ramses II', 'Martin Luther King Jr', 'Abraham Lincoln', 'Mahatma Gandhi'],
+    'Famous personalities': ['Elon Musk', 'Oprah Winfrey', 'Bill Gates', 'Greta Thunberg', 'Malala Yousafzai', 'Steve Jobs', 'Michael Jordan', 'Muhammad Ali', 'Stephen Hawking', 'Neil Armstrong', 'Mark Zuckerberg', 'Walt Disney']
+  };
+  var CKEYS = Object.keys(CATS), ANS = { y: 'Yes', n: 'No', s: 'Sometimes', d: 'Not sure' };
+  var S, awarded = {}, total = 2, msg = '', draft = { name: '', cat: CKEYS[0], q: '', g: '' };
+  $('#back').href = Duo.backLink();
+  function esc(t) { return Duo.esc(t); }
+  function toast(t) { var e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { e.hidden = true; }, 1800); }
+  function pl(m) { return String(m.players).split(','); }
+  function picker(m) { return pl(m)[(m.round - 1) % 2]; }
+  function guesser(m) { return pl(m)[m.round % 2]; }
+  function nm(m, id) { return (m.names && m.names[id]) || 'Player'; }
+  function lines(s) { return s ? String(s).split('\n') : []; }
+  function norm(t) { return String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim(); }
+  function lev(a, b) { var d = [], i, j; for (i = 0; i <= a.length; i++) { d[i] = [i]; } for (j = 1; j <= b.length; j++) d[0][j] = j; for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; }
+  function looksRight(person, guess) { var a = norm(person), b = norm(guess); return !!b && (a === b || lev(a, b) <= (a.length > 8 ? 2 : 1)); }
+
+  function bar() {
+    var m = S.M, act = S.active(), o = S.opp(), h = '';
+    function pill(id, name, sub, sc) { return '<div class="pill ' + Duo.colorOf(id) + '"><div class="av">' + esc((name || '?').charAt(0).toUpperCase()) + '</div><div style="min-width:0"><b>' + esc(name) + '</b><small>' + sub + '</small></div>' + (sc == null ? '' : '<div class="sc">' + sc + '</div>') + '</div>'; }
+    var role = function (id) { return m.phase === 'done' ? 'match over' : (picker(m) === id ? 'is the person' : 'guessing'); };
+    h += pill(ME, Duo.cfg.name + ' (you)', act ? role(ME) : 'ready', act ? (m.score[ME] || 0) : null);
+    if (act) { var oi = pl(m).filter(function (x) { return x !== ME; })[0]; h += pill(oi, nm(m, oi), role(oi), m.score[oi] || 0); }
+    else if (o) h += pill(o.id, o.name, 'here now', null);
+    else h += '<div class="pill off"><div class="av">?</div><div><b>Waiting</b><small>open the game on their PC</small></div></div>';
+    $('#bar').innerHTML = h;
+    var net = $('#net'); net.className = 'net ' + (S.err ? 'bad' : 'on'); net.lastChild.textContent = S.err ? 'reconnecting' : 'online';
+  }
+  function leaveHTML() { return '<div class="row" style="justify-content:center"><button class="btn alt sm" data-act="leave" type="button">Leave match</button></div>'; }
+  function render() {
+    bar();
+    var st = $('#stage');
+    if (!Duo.connected()) { st.innerHTML = '<div class="panel"><h2>Not connected</h2><p>Open the lobby and enter your database link and room code first.</p><a class="btn" href="' + esc(Duo.backLink()) + '">Open lobby</a></div>'; return; }
+    if (!S.active()) { st.innerHTML = startHTML(); return; }
+    var m = S.M;
+    if (m.phase === 'set') st.innerHTML = picker(m) === ME ? setHTML(m) : '<div class="panel"><h2>Round ' + m.round + ' of ' + m.total + '</h2><p>' + esc(nm(m, picker(m))) + ' is secretly choosing a person. Get your questions ready!</p></div>' + leaveHTML();
+    else if (m.phase === 'done') st.innerHTML = doneHTML(m);
+    else st.innerHTML = playHTML(m, m.phase === 'reveal');
+    var f = st.querySelector('[data-focus]'); if (f && document.activeElement !== f) f.focus();
+  }
+  function startHTML() {
+    var o = S.opp();
+    return '<div class="panel"><h2>Guess the Person</h2><p>One of you secretly picks a person from a category: celebrities, fictional characters, historical figures or famous personalities. The other asks yes-or-no questions (up to ' + MAXQ + ') and has ' + MAXG + ' guesses to name them. The person-picker answers each question and checks each guess, so you decide what counts as right. Finding the person scores a point for the guesser, otherwise the picker scores. Roles swap each round. Most points wins, and equal points go to whoever asked fewer questions.</p>' +
+      '<div><b style="font-size:14px">Rounds (each player picks equally)</b><div class="seg" style="margin-top:6px">' + [2, 4, 6].map(function (n) { return '<button type="button" data-total="' + n + '" aria-pressed="' + (total === n) + '">' + n + '</button>'; }).join('') + '</div></div>' +
+      '<div class="row"><button class="btn" data-act="start" type="button"' + (o ? '' : ' disabled') + '>' + (o ? 'Start with ' + esc(o.name) : 'Waiting for the other player') + '</button>' + (S.joinable() ? '<button class="btn mint" data-act="join" type="button">Join running match</button>' : '') + '</div></div>';
+  }
+  function setHTML(m) {
+    return '<div class="panel"><h2>Round ' + m.round + ' of ' + m.total + ': choose your person</h2><p>Pick a category, then type who you are. ' + esc(nm(m, guesser(m))) + ' will only see the category.</p>' +
+      '<div class="seg" style="flex-wrap:wrap">' + CKEYS.map(function (c) { return '<button type="button" data-cat="' + esc(c) + '" aria-pressed="' + (draft.cat === c) + '">' + esc(c) + '</button>'; }).join('') + '</div>' +
+      '<label class="lab">The person<input class="field" id="inName" data-focus type="text" autocomplete="off" maxlength="40" value="' + esc(draft.name) + '" placeholder="type a name"></label>' +
+      '<div class="row"><button class="btn" data-act="lock" type="button">Lock it in</button><button class="btn alt" data-act="random" type="button">Random from this category</button></div><p class="msg bad">' + esc(msg) + '</p></div>' + leaveHTML();
+  }
+  function playHTML(m, over) {
+    var isP = picker(m) === ME, qs = lines(m.log), as = String(m.ans || ''), gs = lines(m.gs), gv = String(m.gv || '');
+    var pendQ = qs.length > as.length, pendG = gs.length > gv.length;
+    var h = '<div class="panel"><div class="kind">' + esc(m.cat) + '</div><div class="stat"><span>Questions: <b>' + qs.length + '/' + MAXQ + '</b></span><span>Guesses: <b>' + gs.length + '/' + MAXG + '</b></span></div>';
+    if (isP && !over) h += '<div class="secret">You are: ' + esc(m.person) + '</div>';
+    h += '<div class="log" id="log">';
+    if (!qs.length && !gs.length) h += '<span class="muted">No questions yet.</span>';
+    qs.forEach(function (q, i) { var a = as[i]; h += '<div class="qa"><span class="n">Q' + (i + 1) + '</span><span>' + esc(q) + '</span><span class="chip ' + (a || '') + '">' + (a ? ANS[a] : '...') + '</span></div>'; });
+    gs.forEach(function (g, i) { var v = gv[i]; h += '<div class="qa g"><span class="n">Guess</span><span>' + esc(g) + '</span><span class="chip ' + (v || '') + '">' + (v === 'y' ? 'Correct' : v === 'n' ? 'Wrong' : '...') + '</span></div>'; });
+    h += '</div>';
+    if (over) {
+      var found = m.result === 'found', win = found ? guesser(m) : picker(m);
+      h += '<div class="banner ' + (win === ME ? 'win' : 'lose') + '">' + (found ? (isP ? esc(nm(m, guesser(m))) + ' guessed you!' : 'You got it!') : (isP ? 'You fooled them!' : 'Out of guesses.')) + '<br><small>The person: ' + esc(m.person) + '</small><br><small>Point to ' + (win === ME ? 'you' : esc(nm(m, win))) + '</small></div><div class="row" style="justify-content:center"><button class="btn" data-act="next" type="button">' + (m.round < m.total ? 'Next round' : 'See results') + '</button></div></div>';
+      return h;
+    }
+    if (isP) {
+      if (pendQ) h += '<p class="muted" style="text-align:center">' + esc(nm(m, guesser(m))) + ' asks: <b>' + esc(qs[qs.length - 1]) + '</b></p><div class="answers">' + ['y', 'n', 's', 'd'].map(function (k) { return '<button class="btn ' + (k === 'y' ? 'mint' : k === 'n' ? '' : 'alt') + '" data-ans="' + k + '" type="button">' + ANS[k] + '</button>'; }).join('') + '</div>';
+      else if (pendG) { var g = gs[gs.length - 1]; h += '<p class="muted" style="text-align:center">' + esc(nm(m, guesser(m))) + ' guesses: <b>' + esc(g) + '</b>' + (looksRight(m.person, g) ? ' (looks like a match)' : '') + '<br>Is that right?</p><div class="answers"><button class="btn mint" data-verdict="y" type="button">Yes, correct</button><button class="btn" data-verdict="n" type="button">No, wrong</button></div>'; }
+      else h += '<p class="muted" style="text-align:center">Waiting for ' + esc(nm(m, guesser(m))) + ' to ask or guess...</p>';
+    } else {
+      var blocked = pendQ || pendG;
+      h += '<div class="ask"><input class="field" id="inQ" data-focus type="text" autocomplete="off" maxlength="120" placeholder="Ask a yes-or-no question" value="' + esc(draft.q) + '"' + (qs.length >= MAXQ || blocked ? ' disabled' : '') + '><button class="btn" data-act="ask" type="button"' + (qs.length >= MAXQ || blocked ? ' disabled' : '') + '>Ask</button></div>';
+      h += '<div class="ask"><input class="field" id="inG" type="text" autocomplete="off" maxlength="40" placeholder="Think you know? Type a name" value="' + esc(draft.g) + '"' + (blocked ? ' disabled' : '') + '><button class="btn sun" data-act="guess" type="button"' + (blocked ? ' disabled' : '') + '>Guess</button></div>';
+      h += '<p class="muted" style="text-align:center">' + (pendQ ? 'Waiting for ' + esc(nm(m, picker(m))) + ' to answer...' : pendG ? 'Waiting for ' + esc(nm(m, picker(m))) + ' to check your guess...' : (qs.length >= MAXQ ? 'No questions left. Use your guesses!' : '')) + '</p><p class="msg bad">' + esc(msg) + '</p>';
+    }
+    return h + '</div>' + leaveHTML();
+  }
+  function results(m) {
+    var ids = pl(m), a = ids[0], b = ids[1], sa = m.score[a] || 0, sb = m.score[b] || 0, ua = (m.used || {})[a] || 0, ub = (m.used || {})[b] || 0, w = null;
+    if (sa !== sb) w = sa > sb ? a : b; else if (ua !== ub) w = ua < ub ? a : b;
+    return { a: a, b: b, sa: sa, sb: sb, ua: ua, ub: ub, w: w };
+  }
+  function doneHTML(m) {
+    var r = results(m), cls = r.w === null ? 'tie' : (r.w === ME ? 'win' : 'lose');
+    var t = r.w === null ? 'It is a tie!' : (r.w === ME ? 'You win the match!' : esc(nm(m, r.w)) + ' wins the match.');
+    if (r.w === ME && !awarded[m.id]) { awarded[m.id] = true; Duo.award('person_' + m.id, 'person').catch(function () { awarded[m.id] = false; }); }
+    var tb = (r.sa === r.sb && r.w !== null) ? '<br><small>Same points, so fewer questions decided it (' + r.ua + ' vs ' + r.ub + ')</small>' : '';
+    return '<div class="panel"><h2>Match over</h2><div class="banner ' + cls + '">' + t + tb + '</div><div class="big">' + esc(nm(m, r.a)) + ' ' + r.sa + ' &ndash; ' + r.sb + ' ' + esc(nm(m, r.b)) + '</div><p class="muted" style="text-align:center">Last person: ' + esc(m.person) + '</p><div class="row" style="justify-content:center"><button class="btn" data-act="start" type="button"' + (S.opp() ? '' : ' disabled') + '>Play again</button><button class="btn alt" data-act="leave" type="button">Close</button></div></div>';
+  }
+
+  function startMatch() {
+    var o = S.opp(); if (!o) return;
+    var names = {}, score = {}, used = {}; names[ME] = Duo.cfg.name; names[o.id] = o.name; score[ME] = 0; score[o.id] = 0; used[ME] = 0; used[o.id] = 0;
+    msg = ''; draft = { name: '', cat: CKEYS[0], q: '', g: '' };
+    S.start({ id: Duo.uid(), players: ME + ',' + o.id, total: total, round: 1, phase: 'set', cat: '', person: '', log: '', ans: '', gs: '', gv: '', result: '', names: names, score: score, used: used }).catch(function () { toast('Could not start. Check the connection.'); });
+  }
+  function lock() {
+    var inp = $('#inName'), name = (inp ? inp.value : draft.name).replace(/\s+/g, ' ').trim(); draft.name = name;
+    if (name.length < 2) { msg = 'Type a name (at least 2 characters).'; return render(); }
+    msg = ''; draft.name = '';
+    S.patch({ cat: draft.cat, person: name, log: '', ans: '', gs: '', gv: '', result: '', phase: 'ask' });
+  }
+  function random() { var l = CATS[draft.cat]; draft.name = l[Math.floor(Math.random() * l.length)]; msg = ''; render(); }
+  function ask() {
+    var m = S.M, inp = $('#inQ'); if (!inp || guesser(m) !== ME || m.phase !== 'ask') return;
+    var q = inp.value.replace(/\s+/g, ' ').trim(); draft.q = inp.value;
+    if (q.length < 3) { msg = 'Type a question.'; return render(); }
+    if (lines(m.log).length >= MAXQ) return;
+    msg = ''; draft.q = '';
+    S.patch({ log: (m.log ? m.log + '\n' : '') + q.replace(/\n/g, ' ') });
+  }
+  function guess() {
+    var m = S.M, inp = $('#inG'); if (!inp || guesser(m) !== ME || m.phase !== 'ask') return;
+    var g = inp.value.replace(/\s+/g, ' ').trim(); draft.g = inp.value;
+    if (g.length < 2) { msg = 'Type a name to guess.'; return render(); }
+    if (lines(m.gs).length >= MAXG) return;
+    msg = ''; draft.g = '';
+    S.patch({ gs: (m.gs ? m.gs + '\n' : '') + g.replace(/\n/g, ' ') });
+  }
+  function answer(k) {
+    var m = S.M; if (picker(m) !== ME || m.phase !== 'ask') return;
+    if (lines(m.log).length <= String(m.ans || '').length) return;
+    S.patch({ ans: String(m.ans || '') + k });
+  }
+  function verdict(v) {
+    var m = S.M; if (picker(m) !== ME || m.phase !== 'ask') return;
+    var gs = lines(m.gs), gv = String(m.gv || ''); if (gs.length <= gv.length) return;
+    gv += v;
+    if (v === 'n' && gs.length < MAXG) { S.patch({ gv: gv }); return; }
+    var found = v === 'y', gId = guesser(m), score = Object.assign({}, m.score), used = Object.assign({}, m.used), win = found ? gId : ME;
+    score[win] = (score[win] || 0) + 1; used[gId] = (used[gId] || 0) + lines(m.log).length;
+    S.patch({ gv: gv, result: found ? 'found' : 'fooled', score: score, used: used, phase: m.round >= m.total ? 'done' : 'reveal' });
+  }
+  function next() { var m = S.M; if (m.phase !== 'reveal') return; msg = ''; S.patch({ round: m.round + 1, phase: 'set', cat: '', person: '', log: '', ans: '', gs: '', gv: '', result: '' }); }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-act],[data-ans],[data-verdict],[data-cat],[data-total]'); if (!t) return;
+    if (t.dataset.ans) return answer(t.dataset.ans);
+    if (t.dataset.verdict) return verdict(t.dataset.verdict);
+    if (t.dataset.cat) { var inp = $('#inName'); if (inp) draft.name = inp.value; draft.cat = t.dataset.cat; return render(); }
+    if (t.dataset.total) { total = Number(t.dataset.total); return render(); }
+    var a = t.dataset.act;
+    if (a === 'start') startMatch(); else if (a === 'join') S.join(); else if (a === 'leave') S.leave();
+    else if (a === 'lock') lock(); else if (a === 'random') random(); else if (a === 'ask') ask(); else if (a === 'guess') guess(); else if (a === 'next') next();
+  });
+  document.addEventListener('input', function (e) { var id = e.target.id; if (id === 'inName') draft.name = e.target.value; else if (id === 'inQ') draft.q = e.target.value; else if (id === 'inG') draft.g = e.target.value; });
+  document.addEventListener('keydown', function (e) { if (e.key !== 'Enter') return; var id = e.target.id; if (id === 'inName') lock(); else if (id === 'inQ') ask(); else if (id === 'inG') guess(); });
+  S = Duo.session(GID, function (why) {
+    if (!S) return;
+    var typing = document.activeElement && /^in(Q|G|Name)$/.test(document.activeElement.id);
+    if (why === 'presence' && S.active() && typing) { bar(); return; }
+    render();
+    var l = $('#log'); if (l) l.scrollTop = l.scrollHeight;
+  });
+  render();
+})();
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

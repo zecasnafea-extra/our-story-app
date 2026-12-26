@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Word Ladder</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+.ends { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.wd { display: inline-flex; gap: 4px; }
+.wd i { width: 38px; height: 44px; border: 2px solid var(--line); border-radius: 10px; background: #fff; display: grid; place-items: center; font: 700 24px var(--head); font-style: normal; text-transform: uppercase; box-shadow: var(--lift); }
+.wd.from i { background: var(--sun); } .wd.to i { background: var(--mint); }
+.wd.ch i.d { background: var(--coral); }
+.arrow { font: 700 26px var(--head); }
+.chain { display: grid; gap: 6px; justify-items: center; }
+.chain .wd i { width: 34px; height: 40px; font-size: 21px; }
+.stp { font: 800 12px var(--ui); color: var(--muted); }
+.tm { text-align: center; font: 700 20px var(--head); }
+.cnt { text-align: center; font: 800 14px var(--ui); color: var(--muted); }
+.big { font: 700 26px var(--head); text-align: center; }
+.two { display: grid; gap: 14px; grid-template-columns: 1fr; }
+@media (min-width: 700px) { .two { grid-template-columns: 1fr 1fr; } }
+.cap { text-align: center; font: 700 16px var(--head); margin-bottom: 6px; }
+.chain .wd i, .ends .wd i { animation: wpop .28s cubic-bezier(.3,1.6,.5,1) backwards; } .wd i:nth-child(2) { animation-delay: .03s; } .wd i:nth-child(3) { animation-delay: .06s; } .wd i:nth-child(4) { animation-delay: .09s; } .wd i:nth-child(5) { animation-delay: .12s; }
+.wd.ch i.d { animation: wflip .5s ease-in-out; }
+@keyframes wpop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes wflip { 0% { transform: rotateX(0); } 50% { transform: rotateX(90deg); } 100% { transform: rotateX(0); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Word Ladder</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script src="wl.js"></script>
+<script>
+(function () {
+  var $ = function (s) { return document.querySelector(s); };
+  var GID = 'ladder', ME = Duo.pid, WL = window.WL;
+  var DICT = {}, PUZ = {};
+  [3, 4, 5].forEach(function (L) { var o = {}; WL.w[L].split(' ').forEach(function (w) { o[w] = 1; }); DICT[L] = o; PUZ[L] = WL.p[L].map(function (x) { var a = x.split(' '); return { a: a[0], b: a[1], par: Number(a[2]) }; }); });
+  var LEVELS = { easy: [2, 3], medium: [4, 5], hard: [6, 7] };
+  var S, mid = null, lastSig = '', awarded = {}, msg = '', setup = { len: 4, lvl: 'medium', rounds: 3, tl: 180 };
+  var ST = { key: null, chain: [], hints: 0, t0: 0, tmr: null, sent: {} };
+  $('#back').href = Duo.backLink();
+  function esc(t) { return Duo.esc(t); }
+  function pl(m) { return String(m.players).split(','); }
+  function oppOf(m) { return pl(m).filter(function (x) { return x !== ME; })[0]; }
+  function nm(m, id) { return (m.names && m.names[id]) || 'Player'; }
+  function has(v) { return v !== undefined && v !== null; }
+  function N(m) { return Number(m.rounds); }
+  function g(m, k, r, id) { var a = m[k] && m[k]['r' + r]; var v = a ? a[id] : undefined; return v === null ? undefined : v; }
+  function roundOf(m, id) { for (var r = 1; r <= N(m); r++) if (!has(g(m, 'nx', r, id))) return r; return N(m) + 1; }
+  function stageOf(m, id) {
+    var r = roundOf(m, id), o = pl(m).filter(function (x) { return x !== id; })[0];
+    if (r > N(m)) return { r: r, s: 'end' };
+    if (!has(g(m, 'rs', r, id))) return { r: r, s: 'play' };
+    if (!has(g(m, 'rs', r, o))) return { r: r, s: 'wait' };
+    return { r: r, s: 'reveal' };
+  }
+  /* The same puzzle for both players: picked from the match id and round number. */
+  function hash(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function puzzle(m, r) {
+    var L = Number(m.len), rg = LEVELS[m.lvl] || LEVELS.medium;
+    var pool = PUZ[L].filter(function (p) { return p.par >= rg[0] && p.par <= rg[1]; });
+    var used = {}, k, start = hash(m.id) % pool.length, i;
+    for (k = 1; k <= r; k++) { i = (start + (k - 1) * 37) % pool.length; while (used[i]) i = (i + 1) % pool.length; used[i] = 1; if (k === r) return pool[i]; }
+  }
+  function diff(a, b) { if (a.length !== b.length) return 99; var d = 0; for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) d++; return d; }
+  function bfs(a, b) {
+    var L = a.length, words = Object.keys(DICT[L]), prev = {}, q = [a], seen = {}; seen[a] = 1;
+    while (q.length) { var u = q.shift(); if (u === b) { var p = [u]; while (prev[p[0]]) p.unshift(prev[p[0]]); return p; }
+      for (var j = 0; j < words.length; j++) { var w = words[j]; if (!seen[w] && diff(u, w) === 1) { seen[w] = 1; prev[w] = u; q.push(w); } } }
+    return null;
+  }
+  window.__ladder = { puzzle: puzzle, bfs: bfs, DICT: DICT, PUZ: PUZ };
+  function wordHTML(w, cls, prev) { return '<span class="wd ' + cls + '">' + w.split('').map(function (c, i) { return '<i' + (prev && prev[i] !== c ? ' class="d"' : '') + '>' + esc(c) + '</i>'; }).join('') + '</span>'; }
+  function fmt(res) { if (res === 'x') return 'gave up'; var p = String(res).split('|'); return p[0] + ' step' + (p[0] === '1' ? '' : 's') + ' &middot; ' + Math.round(Number(p[1]) / 1000) + ' s'; }
+  function winnerOf(m, r) {
+    var a = g(m, 'rs', r, pl(m)[0]), b = g(m, 'rs', r, pl(m)[1]); if (a === 'x' && b === 'x') return null; if (a === 'x') return pl(m)[1]; if (b === 'x') return pl(m)[0];
+    var pa = String(a).split('|').map(Number), pb = String(b).split('|').map(Number);
+    if (pa[0] !== pb[0]) return pa[0] < pb[0] ? pl(m)[0] : pl(m)[1]; if (pa[1] !== pb[1]) return pa[1] < pb[1] ? pl(m)[0] : pl(m)[1]; return null;
+  }
+  function score(m, id) { var t = 0, r; for (r = 1; r <= N(m); r++) if (has(g(m, 'rs', r, pl(m)[0])) && has(g(m, 'rs', r, pl(m)[1])) && winnerOf(m, r) === id) t++; return t; }
+  function label(m, id) { var st = stageOf(m, id); return { play: 'climbing', wait: 'finished', reveal: 'looking at results', end: 'done' }[st.s] + ' (round ' + Math.min(st.r, N(m)) + ')'; }
+  function bar() {
+    var m = S.M, act = S.active(), o = S.opp(), h = '';
+    function pill(id, name, sub, sc) { return '<div class="pill ' + Duo.colorOf(id) + '"><div class="av">' + esc((name || '?').charAt(0).toUpperCase()) + '</div><div style="min-width:0"><b>' + esc(name) + '</b><small>' + sub + '</small></div>' + (sc !== undefined ? '<div class="sc">' + sc + '</div>' : '') + '</div>'; }
+    if (act) { var oi = oppOf(m); h += pill(ME, Duo.cfg.name + ' (you)', label(m, ME), score(m, ME)); h += pill(oi, nm(m, oi), label(m, oi), score(m, oi)); }
+    else { h += pill(ME, Duo.cfg.name + ' (you)', 'ready'); if (o) h += pill(o.id, o.name, 'here now'); else h += '<div class="pill off"><div class="av">?</div><div><b>Waiting</b><small>open the game on their PC</small></div></div>'; }
+    $('#bar').innerHTML = h;
+    var net = $('#net'); net.className = 'net ' + (S.err ? 'bad' : 'on'); net.lastChild.textContent = S.err ? 'reconnecting' : 'online';
+  }
+  function seg(key, opts) { return '<div class="seg" style="margin-top:6px">' + opts.map(function (x) { return '<button type="button" data-set="' + key + '" data-v="' + x[0] + '" aria-pressed="' + (String(setup[key]) === String(x[0])) + '">' + x[1] + '</button>'; }).join('') + '</div>'; }
+  function stopTimer() { if (ST.tmr) { clearInterval(ST.tmr); ST.tmr = null; } }
+  function render() {
+    bar();
+    var st = $('#stage'), m = S.M;
+    if (!Duo.connected()) { st.innerHTML = '<div class="panel"><h2>Not connected</h2><p>Open the lobby and enter your database link and room code first.</p><a class="btn" href="' + esc(Duo.backLink()) + '">Open lobby</a></div>'; return; }
+    if (!S.active()) {
+      var o = S.opp(); lastSig = ''; stopTimer();
+      st.innerHTML = '<div class="panel"><h2>Word Ladder</h2><p>Turn the start word into the target word by changing <b>one letter at a time</b>. Every step must be a real word. Example: <b>cold &rarr; cord &rarr; card &rarr; ward &rarr; warm</b>. You both get the same puzzle. Fewer steps wins the round, a tie goes to the faster player.</p>' +
+        '<div><b style="font-size:14px">Word length</b>' + seg('len', [[3, '3 letters'], [4, '4 letters'], [5, '5 letters']]) + '</div>' +
+        '<div><b style="font-size:14px">Difficulty</b>' + seg('lvl', [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']]) + '</div>' +
+        '<div><b style="font-size:14px">Rounds</b>' + seg('rounds', [[3, '3'], [5, '5']]) + '</div>' +
+        '<div><b style="font-size:14px">Time per round</b>' + seg('tl', [[0, 'No limit'], [120, '2 min'], [180, '3 min']]) + '</div>' +
+        '<div class="row"><button class="btn" data-act="start" type="button"' + (o ? '' : ' disabled') + '>' + (o ? 'Start with ' + esc(o.name) : 'Waiting for the other player') + '</button>' + (S.joinable() ? '<button class="btn mint" data-act="join" type="button">Join running match</button>' : '') + '</div></div>'; return;
+    }
+    if (m.id !== mid) { mid = m.id; msg = ''; ST.sent = {}; ST.key = null; }
+    var me = stageOf(m, ME), oi = oppOf(m), r = me.r;
+    var sig = [m.id, me.r, me.s, me.s === 'end' ? score(m, ME) + '-' + score(m, oi) + stageOf(m, oi).s : ''].join('|');
+    if (sig === lastSig) return; lastSig = sig; stopTimer();
+    var h = '<div class="panel">';
+    if (me.s === 'play') {
+      var p = puzzle(m, r), key = m.id + ':' + r;
+      if (ST.key !== key) { ST.key = key; ST.chain = [p.a]; ST.hints = 0; ST.t0 = Date.now(); }
+      h += '<div class="cnt">Round ' + r + ' of ' + N(m) + ' &middot; shortest possible: ' + p.par + ' step' + (p.par === 1 ? '' : 's') + '</div><div class="ends">' + wordHTML(p.a, 'from') + '<span class="arrow">&rarr;</span>' + wordHTML(p.b, 'to') + '</div><div class="tm" id="tm"></div><div class="chain" id="chain"></div>' +
+        '<form id="wform" class="row" style="flex-wrap:nowrap"><input class="field" id="win" maxlength="' + p.a.length + '" autocomplete="off" autocapitalize="off" placeholder="Next word"><button class="btn" type="submit">Go</button></form><p class="msg bad" id="wmsg">' + esc(msg) + '</p>' +
+        '<div class="row" style="justify-content:center"><button class="btn alt sm" data-act="undo" type="button">Undo</button><button class="btn alt sm" data-act="hint" type="button">Hint (+1 step)</button><button class="btn alt sm" data-act="giveup" type="button">Give up</button></div>';
+    } else if (me.s === 'wait') {
+      h += '<h2>You finished: ' + fmt(g(m, 'rs', r, ME)) + '</h2><p class="muted">Waiting for ' + esc(nm(m, oi)) + '...</p>';
+    } else if (me.s === 'reveal') {
+      var pz = puzzle(m, r), w = winnerOf(m, r), best = bfs(pz.a, pz.b);
+      h += '<h2>Round ' + r + ' results</h2><div class="ends">' + wordHTML(pz.a, 'from') + '<span class="arrow">&rarr;</span>' + wordHTML(pz.b, 'to') + '</div>';
+      h += '<div class="banner ' + (w === ME ? 'win' : w ? 'lose' : 'tie') + '">' + (w === ME ? 'You win this round!' : w ? esc(nm(m, w)) + ' wins this round.' : 'No winner this round.') + '</div>';
+      h += '<div class="two">' + [ME, oi].map(function (id) { var ch = String(g(m, 'ch', r, id) || '').split(',').filter(Boolean); return '<div><div class="cap">' + (id === ME ? 'You' : esc(nm(m, id))) + ': ' + fmt(g(m, 'rs', r, id)) + '</div><div class="chain">' + ch.map(function (x, i) { return wordHTML(x, 'ch', i ? ch[i - 1] : null); }).join('') + '</div></div>'; }).join('') + '</div>';
+      if (best) h += '<p class="muted" style="text-align:center">A shortest path: ' + best.join(' &rarr; ') + '</p>';
+      h += '<div class="row" style="justify-content:center"><button class="btn" data-act="next" type="button">' + (r >= N(m) ? 'See final score' : 'Next round') + '</button></div>';
+    } else {
+      var a = score(m, ME), b = score(m, oi), oe = stageOf(m, oi);
+      if (oe.s !== 'end') h += '<h2>You are done</h2><p class="muted">Waiting for ' + esc(nm(m, oi)) + '...</p><div class="big">' + a + ' - ' + b + '</div>';
+      else {
+        h += '<div class="banner ' + (a > b ? 'win' : a < b ? 'lose' : 'tie') + '">' + (a > b ? 'You win!' : a < b ? esc(nm(m, oi)) + ' wins!' : 'A tie!') + '</div><div class="big">' + esc(Duo.cfg.name) + ' ' + a + ' - ' + b + ' ' + esc(nm(m, oi)) + '</div><div class="row" style="justify-content:center"><button class="btn" data-act="start" type="button"' + (S.opp() ? '' : ' disabled') + '>Play again</button><button class="btn alt" data-act="leave" type="button">Close</button></div>';
+        if (a > b && !awarded[m.id]) { awarded[m.id] = true; Duo.award('ladder_' + m.id, 'ladder').catch(function () { awarded[m.id] = false; }); }
+      }
+    }
+    h += (me.s !== 'end' ? '<div class="row" style="justify-content:center"><button class="btn alt sm" data-act="leave" type="button">Leave match</button></div>' : '') + '</div>';
+    st.innerHTML = h;
+    if (me.s === 'play') { paintChain(); startTimer(); var wi = $('#win'); if (wi) wi.focus(); }
+  }
+  function paintChain() { var c = $('#chain'); if (!c) return; c.innerHTML = ST.chain.map(function (w, i) { return wordHTML(w, 'ch', i ? ST.chain[i - 1] : null) + '<span class="stp">' + (i ? 'step ' + i : 'start') + '</span>'; }).join(''); }
+  function startTimer() {
+    var tl = Number(S.M.tl || 0), el = $('#tm'); if (!el) return;
+    function t() { var sec = Math.floor((Date.now() - ST.t0) / 1000); if (!tl) { el.textContent = sec + ' s'; return; } var left = Math.max(0, tl - sec); el.textContent = left + ' s left'; if (left <= 0) { stopTimer(); finish(true); } }
+    t(); ST.tmr = setInterval(t, 500);
+  }
+  function finish(giveUp) {
+    var m = S.M, me = stageOf(m, ME); if (me.s !== 'play') return; var r = me.r, key = m.id + ':' + r; if (ST.sent[key]) return; ST.sent[key] = true; stopTimer();
+    var p = puzzle(m, r), ok = !giveUp && ST.chain[ST.chain.length - 1] === p.b, steps = ST.chain.length - 1 + ST.hints;
+    S.setIn(['ch', 'r' + r, ME], ST.chain.join(',')).then(function () { return S.setIn(['rs', 'r' + r, ME], ok ? steps + '|' + (Date.now() - ST.t0) : 'x'); })
+      .catch(function () { ST.sent[key] = false; msg = 'Could not send. Try again.'; lastSig = ''; render(); });
+  }
+  function tryWord(raw) {
+    var m = S.M, me = stageOf(m, ME); if (me.s !== 'play') return; var p = puzzle(m, me.r), w = raw.trim().toLowerCase(), cur = ST.chain[ST.chain.length - 1], el = $('#wmsg');
+    function bad(t) { msg = t; if (el) el.textContent = t; }
+    if (!/^[a-z]+$/.test(w) || w.length !== p.a.length) return bad('Use a ' + p.a.length + '-letter word.');
+    if (diff(cur, w) !== 1) return bad('Change exactly one letter of "' + cur + '".');
+    if (!DICT[p.a.length][w]) return bad('"' + w + '" is not in my word list.');
+    if (ST.chain.indexOf(w) >= 0) return bad('You already used "' + w + '".');
+    msg = ''; if (el) el.textContent = ''; ST.chain.push(w); paintChain(); $('#win').value = '';
+    if (w === p.b) finish(false);
+  }
+  function startMatch() {
+    var o = S.opp(); if (!o) return; var names = {}; names[ME] = Duo.cfg.name; names[o.id] = o.name;
+    mid = null; lastSig = ''; ST.sent = {}; ST.key = null; msg = '';
+    S.start({ id: Duo.uid(), players: ME + ',' + o.id, names: names, len: setup.len, lvl: setup.lvl, rounds: setup.rounds, tl: setup.tl }).catch(function () { alert('Could not start. Check the connection.'); });
+  }
+  document.addEventListener('submit', function (e) { if (e.target.id === 'wform') { e.preventDefault(); tryWord($('#win').value); } });
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-act],[data-set]'); if (!t) return;
+    if (t.dataset.set) { var k = t.dataset.set, v = t.dataset.v; setup[k] = (k === 'lvl') ? v : Number(v); lastSig = ''; return render(); }
+    var a = t.dataset.act;
+    if (a === 'start') return startMatch(); if (a === 'join') { lastSig = ''; return S.join(); }
+    if (!S.active()) return;
+    if (a === 'undo') { if (ST.chain.length > 1) { ST.chain.pop(); paintChain(); var el = $('#wmsg'); if (el) el.textContent = ''; } }
+    else if (a === 'hint') {
+      var m = S.M, me = stageOf(m, ME); if (me.s !== 'play') return; var p = puzzle(m, me.r), path = bfs(ST.chain[ST.chain.length - 1], p.b), el2 = $('#wmsg');
+      if (path && path.length > 1) { ST.hints++; if (el2) el2.textContent = 'Hint: try "' + path[1] + '" (' + (path.length - 1) + ' step' + (path.length === 2 ? '' : 's') + ' left from here). +1 step.'; }
+      else if (el2) el2.textContent = 'No path from here. Try Undo.';
+    }
+    else if (a === 'giveup') finish(true);
+    else if (a === 'next') { var me2 = stageOf(S.M, ME); S.setIn(['nx', 'r' + me2.r, ME], 1); }
+    else if (a === 'leave') { lastSig = ''; mid = null; stopTimer(); S.leave(); }
+  });
+  S = Duo.session(GID, function () { if (!S) return; render(); });
+  render();
+})();
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

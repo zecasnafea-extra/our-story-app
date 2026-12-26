@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mind Reader</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+.stage { text-align: center; font: 700 15px var(--head); color: var(--muted); }
+.stage b { color: var(--ink); }
+.hint { text-align: center; font: 700 clamp(20px, 5.5vw, 26px)/1.25 var(--head); }
+.hint em { font-style: normal; padding: 1px 10px; border: 2px solid var(--line); border-radius: 99px; background: #fff; box-shadow: var(--pop); white-space: nowrap; }
+.hint em.blue { background: var(--blue); color: #fff; } .hint em.pink { background: var(--pink); }
+.say { display: flex; gap: 10px; }
+.say .field { flex: 1; font-size: 20px; text-align: center; }
+.hist { display: grid; gap: 6px; }
+.rw { display: grid; grid-template-columns: auto 1fr 1fr; gap: 8px; align-items: center; padding: 8px 12px; border: 2px solid var(--line); border-radius: 14px; background: var(--cream); font-weight: 800; }
+.rw .n { font: 700 14px var(--head); color: var(--muted); }
+.rw .w { padding: 3px 10px; border: 2px solid var(--line); border-radius: 99px; background: #fff; text-align: center; overflow-wrap: anywhere; }
+.rw .w.blue { background: #cfe2ff; } .rw .w.pink { background: #ffd3e6; }
+.rw.m { background: #dcf7e6; }
+.rw.m .w { background: var(--mint); }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Mind Reader</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script>
+(function () {
+  var $ = function (s) { return document.querySelector(s); };
+  var GID = 'mind', ME = Duo.pid;
+  var S, curId = null, k = 0, draft = '', msg = '', lastSig = '';
+  $('#back').href = Duo.backLink();
+  function esc(t) { return Duo.esc(t); }
+  function pl(m) { return String(m.players).split(','); }
+  function oppId(m) { return pl(m).filter(function (x) { return x !== ME; })[0]; }
+  function nm(m, id) { return (m.names && m.names[id]) || 'Player'; }
+  function word(m, i, id) { var r = m.res && m.res[i]; return r && r[id] != null && r[id] !== '' ? String(r[id]) : null; }
+  function both(m, i) { return word(m, i, ME) !== null && word(m, i, oppId(m)) !== null; }
+  function key(w) { var s = String(w).toLowerCase().replace(/[^a-z0-9]/g, ''); return s.length > 3 && s.slice(-1) === 's' && s.slice(-2) !== 'ss' ? s.slice(0, -1) : s; }
+  function same(m, i) { return both(m, i) && key(word(m, i, ME)) === key(word(m, i, oppId(m))); }
+  function matchedAt(m) { for (var i = 0; i < 200; i++) { if (!both(m, i)) return -1; if (same(m, i)) return i; } return -1; }
+
+  function startMatch() {
+    var o = S.opp(); if (!o) return;
+    var names = {}; names[ME] = Duo.cfg.name; names[o.id] = o.name;
+    curId = null; draft = ''; msg = '';
+    S.start({ id: Duo.uid(), players: ME + ',' + o.id, phase: 'run', names: names }).catch(function () { alert('Could not start. Check the connection.'); });
+  }
+  function sync() {
+    var m = S.M; if (!S.active() || m.id === curId) return;
+    curId = m.id; k = 0; draft = ''; msg = ''; while (both(m, k) && !same(m, k)) k++;
+  }
+  function bar() {
+    var m = S.M, act = S.active(), o = S.opp(), h = '';
+    function pill(id, name, sub) { return '<div class="pill ' + Duo.colorOf(id) + '"><div class="av">' + esc((name || '?').charAt(0).toUpperCase()) + '</div><div style="min-width:0"><b>' + esc(name) + '</b><small>' + sub + '</small></div></div>'; }
+    var over = act && (m.phase === 'done' || (both(m, k) && same(m, k)));
+    var oi = act ? oppId(m) : null;
+    h += pill(ME, Duo.cfg.name + ' (you)', act && !over ? (word(m, k, ME) !== null ? 'locked in' : 'thinking') : 'ready');
+    if (act) h += pill(oi, nm(m, oi), !over ? (word(m, k, oi) !== null ? 'locked in' : 'thinking') : 'done');
+    else if (o) h += pill(o.id, o.name, 'here now');
+    else h += '<div class="pill off"><div class="av">?</div><div><b>Waiting</b><small>open the game on their PC</small></div></div>';
+    $('#bar').innerHTML = h;
+    var net = $('#net'); net.className = 'net ' + (S.err ? 'bad' : 'on'); net.lastChild.textContent = S.err ? 'reconnecting' : 'online';
+  }
+  function histHTML(m, upto) {
+    var oi = oppId(m), h = '<div class="hist">';
+    for (var i = 0; i <= upto; i++) {
+      var a = word(m, i, ME), b = word(m, i, oi);
+      h += '<div class="rw' + (same(m, i) ? ' m' : '') + '"><span class="n">' + (i + 1) + '</span><span class="w ' + Duo.colorOf(ME) + '">' + esc(a === null ? '...' : a) + '</span><span class="w ' + Duo.colorOf(oi) + '">' + esc(b === null ? '...' : b) + '</span></div>';
+    }
+    return h + '</div>';
+  }
+  function render() {
+    sync(); bar();
+    var st = $('#stage'), m = S.M;
+    if (!Duo.connected()) { st.innerHTML = '<div class="panel"><h2>Not connected</h2><p>Open the lobby and enter your database link and room code first.</p><a class="btn" href="' + esc(Duo.backLink()) + '">Open lobby</a></div>'; return; }
+    if (!S.active()) {
+      var o = S.opp(); lastSig = '';
+      st.innerHTML = '<div class="panel"><h2>Mind Reader</h2><p>No categories, no hints. Stage 1: you both secretly type any word. When you have both locked in, the words are revealed together. If they are different, the next stage begins: each of you types a new word that connects the two words from the last stage, trying to land on the same one. Keep going until your minds meet. You play together, so the goal is the fewest stages.</p><div class="row"><button class="btn" data-act="start" type="button"' + (o ? '' : ' disabled') + '>' + (o ? 'Start with ' + esc(o.name) : 'Waiting for the other player') + '</button>' + (S.joinable() ? '<button class="btn mint" data-act="join" type="button">Join running match</button>' : '') + '</div></div>'; return;
+    }
+    var oi = oppId(m), mine = word(m, k, ME), theirs = word(m, k, oi), rev = both(m, k), win = rev && same(m, k);
+    var sig = [m.id, m.phase, k, mine, theirs, msg].join('|');
+    if (sig === lastSig) return; lastSig = sig;
+    if (m.phase === 'done' && !win) { st.innerHTML = finalHTML(m, false, k); return; }
+    if (win) { st.innerHTML = finalHTML(m, true, k); return; }
+    var h = '<div class="panel"><div class="stage">Stage <b>' + (k + 1) + '</b></div>';
+    if (k === 0) h += '<div class="hint">Type any word. Anything at all.</div>';
+    else {
+      var pa = word(m, k - 1, ME), pb = word(m, k - 1, oi);
+      h += '<div class="hint">Last stage: <em class="' + Duo.colorOf(ME) + '">' + esc(pa) + '</em> and <em class="' + Duo.colorOf(oi) + '">' + esc(pb) + '</em><br>Type a word that connects them.</div>';
+    }
+    if (k > 0) h += histHTML(m, k - 1);
+    if (rev) {
+      h += '<div class="hist"><div class="rw"><span class="n">' + (k + 1) + '</span><span class="w ' + Duo.colorOf(ME) + '">' + esc(mine) + '</span><span class="w ' + Duo.colorOf(oi) + '">' + esc(theirs) + '</span></div></div><div class="banner lose">Different words. Not yet!</div><div class="row" style="justify-content:center"><button class="btn" data-act="next" type="button">Next stage</button></div>';
+    } else if (mine !== null) h += '<p class="muted" style="text-align:center">You said <b>' + esc(mine) + '</b>. Waiting for ' + esc(nm(m, oi)) + '...</p>';
+    else h += '<div class="say"><input class="field" id="inW" data-focus type="text" autocomplete="off" autocapitalize="none" maxlength="24" placeholder="your word" value="' + esc(draft) + '"><button class="btn" data-act="lock" type="button">Lock in</button></div><p class="muted" style="text-align:center">' + esc(nm(m, oi)) + ' cannot see your word until you both lock in.</p><p class="msg bad" style="text-align:center">' + esc(msg) + '</p>';
+    h += '<div class="row" style="justify-content:center"><button class="btn alt sm" data-act="end" type="button">End game</button></div></div>';
+    st.innerHTML = h;
+    var f = st.querySelector('[data-focus]'); if (f) { f.focus(); var l = f.value.length; try { f.setSelectionRange(l, l); } catch (e) {} }
+  }
+  function finalHTML(m, won, at) {
+    var oi = oppId(m), last = won ? at : Math.max(-1, at - (both(m, at) ? 0 : 1));
+    var h = '<div class="panel"><h2>' + (won ? 'Minds met!' : 'Game ended') + '</h2>';
+    if (won) h += '<div class="banner win">You both said <b>' + esc(word(m, at, ME)) + '</b><br><small>Took ' + (at + 1) + ' stage' + (at ? 's' : '') + (at === 0 ? ' - perfect mind reading!' : at <= 2 ? ' - great sync.' : at <= 5 ? ' - got there.' : ' - a long journey, but you made it.') + '</small></div>';
+    else h += '<div class="banner lose">Stopped after ' + (last + 1) + ' stage' + (last ? 's' : '') + '.</div>';
+    if (last >= 0) h += '<div class="muted" style="text-align:center">Order: you / ' + esc(nm(m, oi)) + '</div>' + histHTML(m, last);
+    return h + '<div class="row" style="justify-content:center"><button class="btn" data-act="start" type="button"' + (S.opp() ? '' : ' disabled') + '>Play again</button><button class="btn alt" data-act="leave" type="button">Close</button></div></div>';
+  }
+  function lock() {
+    var m = S.M, inp = $('#inW'); if (!inp || !S.active() || word(m, k, ME) !== null) return;
+    var w = inp.value.replace(/\s+/g, ' ').trim(); draft = inp.value;
+    if (!/^[A-Za-z0-9' -]{1,24}$/.test(w) || !key(w)) { msg = 'Use one word with letters or numbers.'; lastSig = ''; return render(); }
+    msg = ''; draft = ''; lastSig = '';
+    S.setIn(['res', String(k), ME], w).catch(function () { msg = 'Could not send. Try again.'; lastSig = ''; render(); });
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-act]'); if (!t) return;
+    var a = t.dataset.act;
+    if (a === 'start') startMatch(); else if (a === 'join') { lastSig = ''; S.join(); } else if (a === 'leave') { curId = null; lastSig = ''; S.leave(); }
+    else if (a === 'lock') lock();
+    else if (a === 'next') { k++; msg = ''; lastSig = ''; render(); }
+    else if (a === 'end') { if (confirm('End the game for both of you?')) { lastSig = ''; S.patch({ phase: 'done' }); } }
+  });
+  document.addEventListener('input', function (e) { if (e.target.id === 'inW') draft = e.target.value; });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.id === 'inW') lock(); });
+  S = Duo.session(GID, function () { if (!S) return; render(); });
+  render();
+})();
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dominoes</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+.cnt { text-align: center; font: 800 14px var(--ui); color: var(--muted); }
+.chain { display: flex; gap: 4px; overflow-x: auto; padding: 14px 8px; min-height: 96px; align-items: center; border: 2px solid var(--ink); border-radius: 16px; background: #2f8f5b; box-shadow: var(--pop); }
+.chain .dm { flex: none; } .chain:before, .chain:after { content: ""; margin: auto; }
+.dm { display: inline-flex; background: #fffdf4; border: 2px solid var(--ink); border-radius: 8px; box-shadow: 0 2px 0 var(--ink); padding: 0; cursor: default; }
+.dm.v { flex-direction: column; } .dm .h { width: 30px; height: 30px; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 3px; gap: 1px; } .dm .h + .h { border-left: 2px solid var(--ink); } .dm.v .h + .h { border-left: 0; border-top: 2px solid var(--ink); }
+.dm .h i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink); place-self: center; }
+.dm.go { cursor: pointer; } .dm.go:hover { transform: translateY(-4px); } .dm.sel { transform: translateY(-8px); box-shadow: 0 0 0 3px var(--sun), 0 3px 0 var(--ink); } .dm.dim { opacity: .45; }
+.dm.new { animation: dmin .3s ease-out; } @keyframes dmin { from { transform: scale(1.4); opacity: 0; } to { transform: none; opacity: 1; } }
+.hand { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; padding: 10px 0; }
+.opp { display: flex; gap: 4px; justify-content: center; flex-wrap: wrap; } .opp b { width: 20px; height: 38px; border-radius: 5px; border: 2px solid var(--ink); background: repeating-linear-gradient(45deg, #cbbfe6, #cbbfe6 5px, #b8aadb 5px, #b8aadb 10px); }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Dominoes</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script src="arc.js"></script>
+<script>
+(function () {
+  var TILES = []; for (var i = 0; i <= 6; i++) for (var j = i; j <= 6; j++) TILES.push([i, j]);
+  var PIPS = { 0: [], 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  function half(n) { var h = '<span class="h">', k; for (k = 0; k < 9; k++) h += PIPS[n].indexOf(k) >= 0 ? '<i></i>' : '<i style="visibility:hidden"></i>'; return h + '</span>'; }
+  function tile(a, b, cls) { return '<span class="dm' + (cls ? ' ' + cls : '') + '">' + half(a) + half(b) + '</span>'; }
+  function parse(m) { return m.moves ? String(m.moves).split(',') : []; }
+  function pips(h) { return h.reduce(function (s, id) { return s + TILES[id][0] + TILES[id][1]; }, 0); }
+  function deal(X, m) { var o = X.shuffle(TILES.map(function (_, k) { return k; }), X.rng(X.hash(m.id))); return { h: [o.slice(0, 7), o.slice(7, 14)], bone: o.slice(14) }; }
+  function sides(chain, id) {
+    if (!chain.length) return ['C']; var x = TILES[id][0], y = TILES[id][1], l = chain[0].a, r = chain[chain.length - 1].b, s = [];
+    if (x === l || y === l) s.push('L'); if (x === r || y === r) s.push('R'); return s;
+  }
+  function replay(m, X) {
+    var d = deal(X, m), hands = d.h, bone = d.bone.slice(), chain = [], turn = 0, passes = 0, last = -1;
+    parse(m).forEach(function (t) {
+      if (t === 'd') { hands[turn].push(bone.shift()); return; }
+      if (t === 'p') { passes++; turn = 1 - turn; return; }
+      var id = Number(t.slice(0, -1)), side = t.slice(-1), x = TILES[id][0], y = TILES[id][1];
+      hands[turn].splice(hands[turn].indexOf(id), 1); passes = 0; last = id;
+      if (side === 'C') chain.push({ id: id, a: x, b: y });
+      else if (side === 'L') { var l = chain[0].a; chain.unshift(y === l ? { id: id, a: x, b: y } : { id: id, a: y, b: x }); }
+      else { var r = chain[chain.length - 1].b; chain.push(x === r ? { id: id, a: x, b: y } : { id: id, a: y, b: x }); }
+      turn = 1 - turn;
+    });
+    var empty = hands[0].length === 0 ? 0 : hands[1].length === 0 ? 1 : -1, blocked = passes >= 2, over = empty >= 0 || blocked, win = -1;
+    if (empty >= 0) win = empty; else if (blocked) { var a = pips(hands[0]), b = pips(hands[1]); win = a === b ? -1 : a < b ? 0 : 1; }
+    return { hands: hands, bone: bone, chain: chain, turn: turn, over: over, win: win, blocked: blocked, last: last };
+  }
+  var loc = { sel: -1, mid: '' };
+  window.__dm = { TILES: TILES, replay: replay };
+  Arc.run({
+    gid: 'dominoes', title: 'Dominoes',
+    intro: 'Double-six set, 7 tiles each. Match one end of the line with the same number of pips. No tile you can play? Draw from the pile, and pass only when the pile is empty. First to empty their hand wins. If nobody can move, <b>fewer pips left wins</b>.',
+    start: function () { return { moves: '' }; },
+    label: function (m, id, X) { var s = replay(m, X); if (s.over) return 'game over'; return X.pl(m)[s.turn] === id ? 'their turn' : 'waiting'; },
+    onNew: function () { loc = { sel: -1, mid: '' }; },
+    view: function (m, X) {
+      var mv = parse(m), s = replay(m, X), P = X.pl(m), me = P.indexOf(X.ME), mine = !s.over && s.turn === me, hand = s.hands[me].slice().sort(function (a, b) { return a - b; }), key = mv.length + ':' + m.id;
+      if (loc.mid !== key) loc = { sel: -1, mid: key };
+      var playable = hand.filter(function (id) { return sides(s.chain, id).length; }), h = '';
+      h += '<div class="cnt">' + (s.over ? 'Game over' : mine ? (playable.length ? 'Your turn: pick a tile' : s.bone.length ? 'Nothing fits: draw a tile' : 'Nothing fits and the pile is empty: pass') : X.esc(X.nm(m, P[s.turn])) + ' is thinking...') + '</div>';
+      h += '<div class="opp" aria-label="Opponent tiles">' + s.hands[1 - me].map(function () { return '<b></b>'; }).join('') + '</div><div class="cnt">' + X.esc(X.nm(m, P[1 - me])) + ' has ' + s.hands[1 - me].length + ' &middot; pile ' + s.bone.length + '</div>';
+      h += '<div class="chain" id="chn">' + (s.chain.length ? s.chain.map(function (c) { return tile(c.a, c.b, c.id === s.last ? 'new' : ''); }).join('') : '<span class="cnt" style="margin:auto;color:#fff">Play the first tile</span>') + '</div>';
+      h += '<div class="hand">' + hand.map(function (id) { var ok = mine && sides(s.chain, id).length; return '<button class="dm v' + (ok ? ' go' : ' dim') + (loc.sel === id ? ' sel' : '') + '" type="button" style="font:inherit"' + (ok ? ' data-act="tile" data-id="' + id + '"' : ' disabled') + ' aria-label="Tile ' + TILES[id][0] + '-' + TILES[id][1] + '">' + half(TILES[id][0]) + half(TILES[id][1]) + '</button>'; }).join('') + '</div>';
+      if (mine && loc.sel >= 0) { var sd = sides(s.chain, loc.sel); h += '<div class="row" style="justify-content:center">' + sd.map(function (x) { return '<button class="btn sun" data-act="side" data-s="' + x + '" type="button">Play on the ' + (x === 'L' ? 'left' : 'right') + ' end</button>'; }).join('') + '</div>'; }
+      if (mine && !playable.length) h += '<div class="row" style="justify-content:center">' + (s.bone.length ? '<button class="btn" data-act="draw" type="button">Draw a tile</button>' : '<button class="btn" data-act="pass" type="button">Pass</button>') + '</div>';
+      if (s.over) h += X.finish(m, s.win === me ? 1 : 0, s.win >= 0 && s.win !== me ? 1 : 0, s.blocked ? 'Blocked: ' + pips(s.hands[0]) + ' pips against ' + pips(s.hands[1]) + '.' : '');
+      return { sig: mv.length + '|' + loc.sel, html: h, noLeave: s.over, after: function () { var c = document.getElementById('chn'); if (c) c.scrollLeft = (c.scrollWidth - c.clientWidth) / 2; } };
+    },
+    click: function (a, t, m, X) {
+      var mv = parse(m), s = replay(m, X); if (s.over || X.pl(m)[s.turn] !== X.ME) return;
+      function put(tok) { mv.push(tok); loc = { sel: -1, mid: '' }; X.patch({ moves: mv.join(',') }); }
+      if (a === 'tile') { var id = Number(t.dataset.id), sd = sides(s.chain, id); if (!sd.length) return; if (sd.length === 1) return put(id + sd[0]); loc.sel = id; return X.rerender(); }
+      if (a === 'side') { if (loc.sel < 0) return; return put(loc.sel + t.dataset.s); }
+      if (a === 'draw') { if (s.bone.length) put('d'); }
+      if (a === 'pass') { if (!s.bone.length) put('p'); }
+    }
+  });
+})();
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

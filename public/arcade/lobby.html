@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Duo Arcade</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<style>
+:root {
+  --bg: #f3eee4; --card: #fffdf8; --ink: #1d1a16; --muted: #6a6358; --line: #1d1a16; --hair: rgba(29,26,22,.12);
+  --coral: #d9573b; --blue: #3f7cf2; --pink: #ec6fa5; --sun: #f0c14b; --mint: #5db386; --lav: #ddd5c6;
+  --head: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --ui: "Figtree", "Segoe UI", system-ui, sans-serif;
+  --lift: 0 1px 0 rgba(29,26,22,.10), 0 2px 6px rgba(29,26,22,.08);
+  --ease: cubic-bezier(.2,.7,.2,1);
+}
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--bg); }
+body { min-height: 100vh; color: var(--ink); font-family: var(--ui); font-size: 16px; padding: 24px max(20px, env(safe-area-inset-right)) 64px max(20px, env(safe-area-inset-left)); background: var(--bg); }
+button, a { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+.wrap { max-width: 1040px; margin: 0 auto; }
+
+header { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 28px; padding-bottom: 20px; border-bottom: 1px solid var(--hair); }
+h1 { font: 600 clamp(32px, 6vw, 48px)/1 var(--head); letter-spacing: -.025em; display: flex; align-items: center; gap: 14px; }
+h1::before { content: ""; flex: none; width: 56px; height: 34px; background: radial-gradient(circle at 17px 17px, var(--blue) 0 17px, transparent 17.5px), radial-gradient(circle at 39px 17px, var(--pink) 0 17px, transparent 17.5px); mix-blend-mode: multiply; transition: background-position .4s var(--ease); animation: mark 5s ease-in-out infinite; }
+@keyframes mark { 0%, 100% { transform: translateX(0) rotate(0); } 50% { transform: translateX(4px) rotate(-6deg); } }
+h1:hover::before { transform: scale(1.08); }
+h1 span { color: var(--muted); font-weight: 500; }
+.sub { color: var(--muted); font-weight: 600; font-size: 14px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.tools { display: flex; gap: 8px; }
+.iconbtn { width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--hair); background: var(--card); display: grid; place-items: center; color: var(--muted); transition: background-color .15s, color .15s; }
+.iconbtn:hover { color: var(--ink); background: #fff; }
+.iconbtn[aria-pressed=true] { background: var(--ink); color: var(--cream, #faf6ee); border-color: var(--ink); }
+.iconbtn svg, .surprise svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+.panel { max-width: 520px; background: var(--card); border: 1px solid var(--hair); border-radius: 16px; box-shadow: var(--lift); padding: 24px; }
+.panel h2 { font: 600 24px/1.15 var(--head); letter-spacing: -.01em; margin-bottom: 8px; }
+.panel p { color: var(--muted); line-height: 1.5; margin-bottom: 16px; }
+.form { display: grid; gap: 16px; }
+.form label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
+.form input { height: 48px; border: 1px solid var(--hair); border-radius: 10px; background: #fff; color: var(--ink); font: 600 16px var(--ui); padding: 0 14px; width: 100%; }
+.form input:focus { outline: 2px solid var(--blue); outline-offset: 1px; }
+.form small { color: var(--muted); font-weight: 500; }
+.btn { min-height: 48px; padding: 0 20px; border-radius: 10px; background: var(--ink); color: #faf6ee; border: 1px solid var(--ink); font: 600 16px var(--head); transition: background-color .15s, transform .1s; }
+.btn:hover { background: #3a342c; } .btn:active { transform: scale(.98); }
+.btn.alt { background: var(--card); color: var(--ink); border-color: var(--hair); } .btn.alt:hover { background: #fff; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; }
+.msg { font-weight: 700; font-size: 14px; min-height: 20px; }
+.msg.bad { color: #b3261e; } .msg.ok { color: #137a45; }
+.colors { display: flex; gap: 8px; }
+.colors button { flex: 1; height: 48px; border: 1px solid var(--hair); border-radius: 10px; font: 600 15px var(--head); display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--card); }
+.colors button i { width: 14px; height: 14px; border-radius: 50%; }
+.colors button[data-c=blue] i { background: var(--blue); } .colors button[data-c=pink] i { background: var(--pink); }
+.colors button[aria-pressed=true] { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+
+/* The table: two seats facing each other */
+.players { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin-bottom: 32px; background: var(--card); border: 1px solid var(--hair); border-radius: 16px; box-shadow: var(--lift); overflow: hidden; }
+.pl { display: flex; align-items: center; gap: 14px; padding: 16px 20px; min-width: 0; }
+.pl + .pl { border-left: 1px solid var(--hair); flex-direction: row-reverse; text-align: right; }
+.av { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font: 600 20px var(--head); background: var(--lav); flex: none; }
+.pl.blue .av { background: var(--blue); color: #fff; } .pl.pink .av { background: var(--pink); color: var(--ink); }
+.pl b { display: block; font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl small { color: var(--muted); font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.pl + .pl small { justify-content: flex-end; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mint); flex: none; animation: live 2.4s ease-in-out infinite; }
+@keyframes live { 50% { opacity: .35; } }
+#players:not(.show) .wins { display: none; }
+.pl .wins { margin: 0 auto; text-align: center; font: 600 30px/1 var(--head); font-variant-numeric: tabular-nums; }
+.pl .wins span { display: block; font: 600 12px var(--ui); color: var(--muted); margin-top: 4px; }
+.pl.blue .av { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--blue); } .pl.pink .av { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--pink); }
+.players:not(:has(.pl.empty))::after { content: "vs"; position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; background: var(--ink); color: #faf6ee; font: 600 14px/36px var(--head); text-align: center; }
+.pl.empty .av { background: transparent; border: 1px dashed var(--muted); color: var(--muted); }
+.pl.empty { color: var(--muted); }
+
+.hero { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+.chips { display: flex; gap: 4px; flex-wrap: wrap; }
+.chip::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; background: var(--muted); opacity: .5; }
+.chip[data-f=words]::before { background: var(--mint); opacity: 1; } .chip[data-f=brain]::before { background: #ee9a52; opacity: 1; } .chip[data-f=quiz]::before { background: #e8b72c; opacity: 1; } .chip[data-f=board]::before { background: var(--blue); opacity: 1; } .chip[data-f=chill]::before { background: var(--pink); opacity: 1; }
+.chip { padding: 8px 14px; border-radius: 8px; font: 600 15px var(--head); color: var(--muted); transition: background-color .15s, color .15s; }
+.chip:hover { color: var(--ink); }
+.chip[aria-pressed=true] { background: var(--ink); color: #faf6ee; }
+.surprise { min-height: 44px; padding: 0 18px; border-radius: 10px; background: var(--card); border: 1px solid var(--hair); box-shadow: var(--lift); font: 600 15px var(--head); display: inline-flex; align-items: center; gap: 8px; transition: background-color .15s, transform .1s; }
+.surprise:hover { background: #fff; }
+.surprise.roll svg { animation: roll .45s var(--ease); } @keyframes roll { to { transform: rotate(360deg) scale(1.3); } } .surprise:active { transform: scale(.98); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.game { position: relative; display: grid; grid-template-columns: 56px 1fr; column-gap: 16px; align-items: start; text-decoration: none; padding: 20px; background: var(--card); border: 1px solid var(--hair); border-radius: 16px; transition: border-color .15s, box-shadow .15s, transform .15s var(--ease); --cat: var(--muted); }
+.enter .game { animation: enter .45s var(--ease) both; animation-delay: calc(var(--i, 0) * 35ms); }
+.game::after { content: ""; position: absolute; left: 16px; right: 16px; bottom: 0; height: 4px; border-radius: 4px 4px 0 0; background: var(--cat); transform: scaleX(0); transform-origin: left; transition: transform .25s var(--ease); }
+a.game:hover::after, a.game:focus-visible::after { transform: scaleX(1); }
+a.game:hover, a.game:focus-visible { border-color: rgba(29,26,22,.4); box-shadow: var(--lift); transform: translateY(-2px); }
+a.game:active { transform: scale(.99); }
+a.game:hover .ico { animation: wig .5s var(--ease); } @keyframes wig { 25% { transform: rotate(-12deg) scale(1.12); } 70% { transform: rotate(8deg) scale(1.12); } }
+.game.soon { opacity: .6; cursor: default; }
+.ico { grid-row: 1 / span 3; width: 56px; height: 56px; transition: transform .2s var(--ease); border-radius: 50%; display: grid; place-items: center; font-size: 28px; }
+.game h3 { font: 600 19px/1.2 var(--head); letter-spacing: -.01em; padding-right: 64px; }
+.game p { font-size: 14px; line-height: 1.5; color: var(--muted); font-weight: 500; margin-top: 4px; }
+.tag { position: absolute; top: 22px; right: 20px; font: 600 12px var(--ui); color: var(--muted); }
+.tag.live { color: var(--muted); }
+.here { grid-column: 2; display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+.here i { font: 700 12px var(--ui); font-style: normal; padding: 3px 10px; border-radius: 99px; background: var(--blue); color: #fff; }
+.new { position: absolute; top: -9px; left: 20px; font: 700 11px var(--ui); letter-spacing: .02em; color: var(--coral); background: var(--bg); border: 1px solid var(--coral); padding: 1px 8px; border-radius: 99px; }
+.game[data-cat=words] { --cat: var(--mint); } .game[data-cat=brain] { --cat: #ee9a52; } .game[data-cat=quiz] { --cat: #e8b72c; } .game[data-cat=board] { --cat: var(--blue); } .game[data-cat=chill] { --cat: var(--pink); }
+.game[data-cat=words] .ico { background: #c9ecd7; } .game[data-cat=brain] .ico { background: #fbd6b0; } .game[data-cat=quiz] .ico { background: #fbe39a; }
+.game[data-cat=board] .ico { background: #c9dcfb; } .game[data-cat=chill] .ico { background: #fbcfe0; }
+.foot { margin-top: 32px; text-align: center; color: var(--muted); font-weight: 600; font-size: 14px; }
+.foot .msg { display: inline; }
+@keyframes enter { from { opacity: 0; transform: translateY(6px); } }
+[hidden] { display: none !important; }
+@media (max-width: 560px) { .players { grid-template-columns: 1fr; } .pl + .pl { border-left: 0; border-top: 1px solid var(--hair); flex-direction: row; text-align: left; } .pl + .pl small { justify-content: flex-start; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+body { background: #fff0d4; }
+body::before { content:""; position: fixed; inset: 0; pointer-events:none; z-index:0;
+ background: radial-gradient(circle at 6% 12%, #ffc1d9 0 70px, transparent 71px), radial-gradient(circle at 95% 8%, #bcd5ff 0 110px, transparent 111px), radial-gradient(circle at 90% 90%, #b9eccd 0 90px, transparent 91px), radial-gradient(circle at 3% 88%, #ffe58a 0 60px, transparent 61px); }
+.wrap { position: relative; z-index: 1; }
+header { border-bottom: 0; }
+h1 { font-size: clamp(40px, 7vw, 64px); font-weight: 700; }
+h1 span { color: var(--coral); }
+.players { border: 2px solid var(--ink); box-shadow: 0 5px 0 var(--ink); background: #fff; }
+.chip { border: 2px solid var(--ink); background: #fff; color: var(--ink); border-radius: 99px; box-shadow: 0 3px 0 var(--ink); }
+.chip[aria-pressed=true] { background: var(--sun); transform: translateY(-2px); box-shadow: 0 5px 0 var(--ink); }
+.chip::before { display: none; }
+.surprise { border: 2px solid var(--ink); background: var(--mint); box-shadow: 0 4px 0 var(--ink); }
+.iconbtn { border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink); color: var(--ink); }
+.game { border: 2px solid var(--ink); box-shadow: 0 5px 0 var(--ink); }
+a.game:hover { transform: translateY(-4px) rotate(-.6deg); box-shadow: 0 9px 0 var(--ink); border-color: var(--ink); }
+.game::after { display:none; }
+.game[data-cat=words] { background: #c4f0d6; } .game[data-cat=brain] { background: #ffd8ad; } .game[data-cat=quiz] { background: #ffe892; }
+.game[data-cat=board] { background: #c6dbff; } .game[data-cat=chill] { background: #ffc9de; }
+.game .ico { background: #fff !important; border: 2px solid var(--ink); width: 60px; height: 60px; }
+.game p { color: #3b362e; } .tag { color: var(--ink); background:#fff; border:2px solid var(--ink); padding: 1px 9px; border-radius: 99px; top: 18px; }
+.new { background: var(--coral); color: #fff; border: 2px solid var(--ink); }
+@media (max-width: 560px) { h1 { font-size: 32px; gap: 8px; } h1::before { zoom: .7; } header { align-items: center; } body { padding-left: 16px; padding-right: 16px; } }
+.emo { width: 1em; height: 1em; display: block; }
+.ico { font-size: 30px; }
+</style>
+<link rel="stylesheet" href="cats.css">
+<style>
+/* cats in the seats */
+.table { position: relative; margin-bottom: 32px; } .table .players { margin-bottom: 0; overflow: visible; }
+.catbox { position: relative; flex: none; display: grid; justify-items: center; align-content: end; width: 96px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.catbox .cat { --z: 3; }
+.catbox.zz { width: 128px; } .catbox.zz .cat { --z: 2; margin-top: -28px; margin-bottom: -4px; }
+.catbox .cushion { width: 72px; height: 12px; margin-top: -8px; border-radius: 50%; background: var(--lav); border: 2px solid var(--ink); box-shadow: 0 2px 0 var(--ink); position: relative; z-index: 0; } .catbox .cat { position: relative; z-index: 1; }
+.pl.blue .cushion { background: var(--blue); } .pl.pink .cushion { background: var(--pink); } .pl.empty .cushion { background: #d8d0c2; }
+.catbox.pop .cat { animation: c-sit 1.6s steps(10) infinite, catpop .6s cubic-bezier(.3,1.7,.5,1) both; }
+@keyframes catpop { from { transform: translateY(-22px) scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
+.catbox:active .cat { transform: scale(.94); }
+.pl { padding-top: 10px; padding-bottom: 10px; }
+/* hearts between two online players */
+.hearts { position: absolute; left: 50%; top: 35%; width: 0; height: 0; pointer-events: none; z-index: 3; opacity: 0; transition: opacity .4s; }
+.hearts.on { opacity: 1; }
+.hrt { position: absolute; left: 0; top: 0; width: 14px; height: 14px; margin-left: -7px; background: var(--c, var(--pink)); transform: rotate(-45deg) scale(.6); opacity: 0; animation: hfloat 3.6s ease-in infinite; animation-delay: var(--d, 0s); border: 0; }
+.hrt::before, .hrt::after { content: ""; position: absolute; width: 14px; height: 14px; border-radius: 50%; background: inherit; }
+.hrt::before { left: 7px; top: 0; } .hrt::after { left: 0; top: -7px; }
+@keyframes hfloat { 0% { opacity: 0; transform: translate(0, 24px) rotate(-45deg) scale(.5); } 15% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx, 0px), -92px) rotate(-45deg) scale(1.1); } }
+@media (prefers-reduced-motion: reduce) { .hrt { animation: none; opacity: .9; transform: translate(var(--dx, 0px), -30px) rotate(-45deg); } }
+/* speech bubble */
+.say { position: fixed; z-index: 80; max-width: 200px; padding: 8px 12px 8px 40px; border: 2px solid var(--ink); border-radius: 14px; box-shadow: 0 3px 0 var(--ink); font: 700 14px/1.25 var(--ui); color: var(--ink); pointer-events: none; animation: saypop 2.6s ease both; transform-origin: 20px 100%; }
+.say .emo { position: absolute; left: 8px; top: 50%; margin-top: -13px; width: 26px; height: 26px; }
+.say::after { content: ""; position: absolute; left: 22px; bottom: -9px; width: 14px; height: 14px; background: inherit; border: 2px solid var(--ink); border-width: 0 2px 2px 0; transform: rotate(45deg) skew(8deg, 8deg); }
+@keyframes saypop { 0% { opacity: 0; transform: scale(.5); } 10% { opacity: 1; transform: scale(1.05); } 16% { transform: scale(1); } 85% { opacity: 1; } 100% { opacity: 0; transform: translateY(-8px); } }
+@media (max-width: 560px) { .catbox { width: 64px; } .catbox.zz { width: 64px; } .catbox .cat { --z: 2; } .catbox.zz .cat { --z: 1; margin-top: -14px; } .catbox .cushion { width: 52px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1>Duo <span>Arcade</span></h1><div class="sub" id="sub"></div></div>
+    <div class="tools"><button class="iconbtn" id="scoreBtn" type="button" aria-pressed="false" aria-label="Show or hide scores" title="Scores"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg></button>
+    <button class="iconbtn" id="gear" type="button" aria-label="Room settings" title="Room settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div>
+  </header>
+
+  <section class="panel" id="setup" hidden>
+    <h2 id="setupTitle">Connect you two</h2>
+    <p>Both of you enter the <b>same</b> database link and room code. Your names can differ. This is saved on this PC, so you only do it once.</p>
+    <div class="form">
+      <label>Database link<input id="fUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://wordle-xxxx-default-rtdb.europe-west1.firebasedatabase.app"><small>The Realtime Database URL from Firebase.</small></label>
+      <label>Room code<input id="fRoom" autocomplete="off" maxlength="40" placeholder="the same secret word for both of you"></label>
+      <label>Your name<input id="fName" autocomplete="off" maxlength="16" placeholder="what the other player sees"></label>
+      <div><b style="font-size:14px">Your color</b><div class="colors" id="fColor" style="margin-top:5px"><button type="button" data-c="blue" aria-pressed="true"><i></i>Blue</button><button type="button" data-c="pink" aria-pressed="false"><i></i>Pink</button></div></div>
+      <div class="row"><button class="btn" id="fGo" type="button">Connect</button><button class="btn alt" id="fCancel" type="button" hidden>Cancel</button></div>
+      <p class="msg" id="fMsg" role="status" style="margin:0"></p>
+    </div>
+  </section>
+
+  <div id="main" hidden>
+    <div id="cont" hidden style="margin-bottom:14px"></div><div class="table"><div class="players" id="players" aria-live="polite"></div><div class="hearts" id="hearts" aria-hidden="true"></div></div>
+    <div class="hero"><div class="chips" id="chips" role="group" aria-label="Game types"></div><button class="surprise" id="surprise" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>Surprise us</button></div>
+    <div class="grid" id="games"></div>
+    <p class="foot" id="foot"></p>
+    <p class="foot" style="margin-top:8px;font-size:12px">Emoji art: <a href="https://github.com/jdecked/twemoji" style="color:inherit">Twemoji</a>, CC-BY 4.0 &middot; Cats by <a href="https://toffeecraft.itch.io" style="color:inherit">ToffeeCraft</a></p>
+  </div>
+</div>
+
+<script src="shared.js"></script>
+<script src="emoji.js"></script>
+<script>
+(function () {
+  var $ = function (s) { return document.querySelector(s); };
+  var GAMES = [
+    { id: 'wordle', cat: 'words',    file: 'wordle.html',    icon: '🟩', name: 'Wordle Race', tag: 'Race', live: true, desc: 'Same word, separate boards. Watch each other\'s colors live.' },
+    { id: 'hangman', cat: 'words',   file: 'hangman.html', icon: '🪢', name: 'Hangman', tag: 'Turns', live: true, desc: 'One picks a secret word or phrase. The other guesses before the drawing is done.' },
+    { id: 'unscramble', cat: 'words',file: 'unscramble.html', icon: '🔀', name: 'Unscramble Battle', tag: 'Race', live: true, desc: 'Same scrambled words from fun categories. Faster solves score bonus points.' },
+    { id: 'mind', cat: 'words',      file: 'mindreader.html', icon: '🧠', name: 'Mind Reader', tag: 'Together', live: true, desc: 'Start with any word each. Connect your words until you say the same one.' },
+    { id: 'ladder', cat: 'words', isNew: true, file: 'wordladder.html', icon: '🪜', name: 'Word Ladder', tag: 'Race', live: true, desc: 'Change one letter at a time to turn fork into ride. Fewest steps wins.' },
+    { id: 'codebreaker', cat: 'brain', file: 'codebreaker.html', icon: '🔐', name: 'Codebreaker', tag: 'Turns', live: true, desc: 'Crack the secret color code from clues. Swap roles each round.' },
+    { id: 'rule', cat: 'brain', file: 'guessrule.html', icon: '📜', name: 'Guess My Rule', tag: 'Turns', live: true, desc: 'Test examples, then name the hidden rule from the rule book.' },
+    { id: 'bingo', cat: 'board', file: 'bingo.html', icon: '🎱', name: 'Bingo', tag: 'Race', live: true, desc: 'Shuffled 1-25 grids. Take turns calling numbers and be first to complete 5 lines.' },
+    { id: 'wyr', cat: 'chill', file: 'wouldyourather.html', icon: '🤔', name: 'Would You Rather', tag: 'Chat', live: true, desc: 'No timer. Read a wild question, talk it over, press Next. Questions never repeat.' },
+    { id: 'draw', cat: 'chill', file: 'drawword.html', icon: '🎨', name: 'Draw the Word', tag: 'Draw', live: true, desc: 'Draw a secret word, swap, and guess each other drawings. 3 guesses.' },
+    { id: 'number', cat: 'brain', file: 'guessnumber.html', icon: '🔢', name: 'Guess My Number', tag: 'Guess', live: true, desc: 'Pick a secret number that answers a question about you. Your friend asks, then guesses.' },
+    { id: 'sea', cat: 'board', file: 'seabattle.html', icon: '🚢', name: 'Sea Battle', tag: 'Strategy', live: true, desc: 'Hide your fleet, then use sonar, big missiles and shields.' },
+    { id: 'math', cat: 'quiz', file: 'mathquiz.html', icon: '🧮', name: 'Math Quiz', tag: 'Quiz', live: true, desc: '10 questions from simple sums to algebra. Right and fast scores more.' },
+    { id: 'trivia', cat: 'quiz', file: 'trivia.html', icon: '💡', name: 'Trivia', tag: 'Quiz', live: true, desc: 'General knowledge in six categories. Pick a difficulty, beat the clock.' },
+    { id: 'person', cat: 'brain', file: 'guessperson.html', icon: '🕵️', name: 'Guess the Person', tag: 'Ask', live: true, desc: 'Secretly pick someone famous. Your partner asks yes-or-no questions.' },
+    { id: 'memory', cat: 'board', file: 'memory.html', icon: '🃏', name: 'Memory Match', tag: 'Cards', live: true, desc: 'Flip two cards. Find a pair and you flip again.' },
+    { id: 'ludo', cat: 'board', file: 'ludo.html', icon: '🎲', name: 'Ludo', tag: 'Race', live: true, desc: 'Roll, race your pieces home, capture rivals and use safe spaces.' },
+    { id: 'uno', cat: 'board', file: 'uno.html', icon: '🎴', name: 'UNO', tag: 'Cards', live: true, desc: 'Match colors and numbers, play action cards and call UNO.' },
+    { id: 'dominoes', cat: 'board', isNew: true, file: 'dominoes.html', icon: '🀄', name: 'Dominoes', tag: 'Turns', live: true, desc: 'Match the ends, draw when stuck, empty your hand first.' },
+    { id: 'mines', cat: 'brain', isNew: true, file: 'minesweeper.html', icon: '💣', name: 'Minesweeper Duel', tag: 'Race', live: true, desc: 'Same board for both. Open safe cells fast, mines cost points.' },
+    { id: 'story', cat: 'chill', isNew: true, file: 'storychain.html', icon: '📖', name: 'Story Chain', tag: 'Chat', live: true, desc: 'Write a story one sentence each, then pick the funniest lines.' },
+    { id: 'geoquiz', cat: 'quiz', isNew: true, file: 'geoquiz.html', icon: '🧭', name: 'Geo Quiz', tag: 'Race', live: true, desc: 'Capitals, borders and country sizes. Same questions, fastest wins.' },
+    { id: 'wtap', cat: 'quiz', isNew: true, file: 'worldtap.html', icon: '🗺️', name: 'World Tap', tag: 'Globe', live: true, desc: 'Find the named country on a real globe. Close counts too.' },
+    { id: 'checkers', cat: 'board', isNew: true, file: 'checkers.html', icon: '♟️', name: 'Checkers', tag: 'Turns', live: true, desc: 'Jump to capture, crown your kings, leave them with no moves.' },
+    { id: 'rps', cat: 'chill', isNew: true, file: 'rps.html', icon: '✊', name: 'Rock Paper Scissors', tag: 'Quick', live: true, desc: 'Secret picks, revealed together. First to the target wins.' },
+    { id: 'flag', cat: 'quiz', isNew: true, file: 'flagduel.html', icon: '🏁', name: 'Flag Duel', tag: 'Race', live: true, desc: 'Same 10 flags for both. Name the country fast for bonus points.' },
+    { id: 'reversi', cat: 'board', isNew: true, file: 'reversi.html', icon: '🟢', name: 'Reversi', tag: 'Turns', live: true, desc: 'Trap their discs between yours and flip them. Most discs wins.' },
+    { id: 'gomoku', cat: 'board', isNew: true, file: 'gomoku.html', icon: '⚫', name: 'Gomoku', tag: 'Turns', live: true, desc: 'Five in a row on a big board. Easy to learn, hard to beat.' },
+    { id: 'connect4', cat: 'board', isNew: true, file: 'connect4.html', icon: '🔴', name: 'Connect Four', tag: 'Turns', live: true, desc: 'Drop discs and line up four before your friend does.' },
+    { id: 'utt', cat: 'board', isNew: true, file: 'ultimatettt.html', icon: '⭕', name: 'Ultimate Tic-Tac-Toe', tag: 'Strategy', live: true, desc: 'Nine boards in one. Where you play sends your friend to their next board.' },
+    { id: 'dots', cat: 'board', isNew: true, file: 'dotsboxes.html', icon: '🔲', name: 'Dots and Boxes', tag: 'Strategy', live: true, desc: 'Draw lines, close boxes, go again. Most boxes wins.' },
+    { id: 'conn', cat: 'words', isNew: true, file: 'connections.html', icon: '🧩', name: 'Connections', tag: 'Turns', live: true, desc: 'Sixteen words, four hidden groups. Take turns finding them.' },
+    { id: 'charades', cat: 'words', isNew: true, file: 'charades.html', icon: '🎭', name: 'Word Charades', tag: 'Chat', live: true, desc: 'Describe a secret word with typed clues, no saying it.' },
+    { id: 'ttl', cat: 'chill', isNew: true, file: 'twotruths.html', icon: '🤥', name: 'Two Truths and a Lie', tag: 'Chat', live: true, desc: 'Three statements about you. Can your friend spot the lie?' },
+    { id: 'geo', cat: 'brain', isNew: true, file: 'countryhunt.html', icon: '🌍', name: 'Country Hunt', tag: 'Race', live: true, desc: 'Find the mystery country using distance and direction clues.' },
+    { id: 'detective', cat: 'brain', file: 'detective.html', icon: '🔍', name: 'Detective Game', tag: 'Mystery', live: true, desc: 'Four modes: Alibi, Case Files, Find the Impostor and Timeline Detective.' }
+  ];
+  var CATS = [['all', 'All'], ['words', 'Words'], ['brain', 'Brainy'], ['quiz', 'Quiz'], ['board', 'Board & cards'], ['chill', 'Chill & create']];
+  var filter = 'all'; try { filter = localStorage.getItem('duo.filter') || 'all'; } catch (e) {}
+  var peers = [], scores = {}, netErr = null;
+
+  function showSetup(editing) {
+    $('#main').hidden = true; $('#setup').hidden = false;
+    $('#setupTitle').textContent = editing ? 'Room settings' : "Connect you two";
+    $('#fUrl').value = Duo.cfg.url; $('#fRoom').value = Duo.cfg.room; $('#fName').value = Duo.cfg.name;
+    setColor(Duo.cfg.color);
+    $('#fCancel').hidden = !(editing && Duo.connected());
+    $('#fMsg').textContent = ''; $('#fMsg').className = 'msg';
+  }
+  var pickedColor = 'blue';
+  function setColor(c) { pickedColor = c; document.querySelectorAll('#fColor button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.c === c ? 'true' : 'false'); }); }
+  $('#fColor').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) setColor(b.dataset.c); });
+  function showMain() { $('#setup').hidden = true; $('#main').hidden = false; render(); }
+
+  $('#gear').addEventListener('click', function () { showSetup(true); });
+  $('#fCancel').addEventListener('click', showMain);
+  $('#fGo').addEventListener('click', function () {
+    var u = $('#fUrl').value.trim(), r = $('#fRoom').value.trim(), n = $('#fName').value.trim();
+    var m = $('#fMsg');
+    function bad(t) { m.textContent = t; m.className = 'msg bad'; }
+    if (!/^https:\/\/.+/i.test(u)) return bad('The database link should start with https://');
+    if (!r) return bad('Pick a room code.');
+    if (!n) return bad('Type a name.');
+    Duo.save({ url: u, room: r, name: n, color: pickedColor });
+    m.textContent = 'Checking the connection...'; m.className = 'msg';
+    Duo.put('/lobby/' + Duo.pid, { name: Duo.cfg.name, game: 'lobby', color: Duo.cfg.color, ts: Date.now() }).then(function () {
+      m.textContent = 'Connected!'; m.className = 'msg ok';
+      startNet(); setTimeout(showMain, 350);
+    }).catch(function (e) {
+      bad('Could not connect (' + e.message + '). Copy the link again from the Data tab, and check the database rules.');
+    });
+  });
+
+  (function () {
+    var on = false; try { on = localStorage.getItem('duo.showScores') === '1'; } catch (e) {}
+    function apply() { $('#players').classList.toggle('show', on); $('#scoreBtn').setAttribute('aria-pressed', on);  }
+    $('#scoreBtn').addEventListener('click', function () { on = !on; try { localStorage.setItem('duo.showScores', on ? '1' : '0'); } catch (e) {} apply(); });
+    apply();
+  })();
+
+  /* corner decorations (hidden under 1400px wide) and cat chat */
+  (function () {
+    var D = [
+      ['cat box', 'left:40px;bottom:24px;--z:3', 1],
+      ['f', 'left:44px;bottom:130px;--x:140;--y:298;--w:56;--h:108', 0],
+      ['f', 'right:96px;bottom:24px;--x:197;--y:331;--w:55;--h:77', 0],
+      ['f', 'right:36px;bottom:24px;--x:67;--y:453;--w:22;--h:20', 0],
+      ['f', 'right:36px;bottom:70px;--x:132;--y:427;--w:24;--h:12', 0],
+      ['f', 'left:56px;top:150px;--x:132;--y:225;--w:23;--h:29', 0],
+      ['p', 'right:20px;top:330px;--x:116;--y:262;--w:88;--h:42', 0]
+    ];
+    D.forEach(function (d) { var e = document.createElement('div'); e.className = 'prop ' + d[0]; e.style.cssText = d[1]; if (d[2]) { e.setAttribute('data-cat', '1'); e.setAttribute('role', 'img'); e.setAttribute('aria-label', 'Cat in a box'); } else e.setAttribute('aria-hidden', 'true'); document.body.appendChild(e); });
+    var MSG = ['Meow!', 'Play something!', 'You two are cute', 'Purr purr', 'Feed me a win', 'One more round?', 'Nap time soon', 'Go on, press Start', 'I believe in you', 'Zzz... oh, hi'], BG = ['#fff3d6', '#ffe58a', '#cfe4ff', '#ffd3e6'], n = 0, last = null;
+    document.addEventListener('click', function (ev) {
+      var c = ev.target.closest && ev.target.closest('[data-cat]'); if (!c) return;
+      if (last) last.remove();
+      var r = c.getBoundingClientRect(), b = document.createElement('div'); b.className = 'say'; b.style.background = BG[n++ % BG.length];
+      b.innerHTML = (window.Emo ? Emo.html('\uD83D\uDC31') : '') + Duo.esc(MSG[Math.floor(Math.random() * MSG.length)]);
+      document.body.appendChild(b); last = b;
+      b.style.left = Math.max(8, Math.min(innerWidth - b.offsetWidth - 8, r.left + r.width / 2 - 20)) + 'px';
+      b.style.top = Math.max(8, r.top - b.offsetHeight - 12) + 'px';
+      setTimeout(function () { b.remove(); if (last === b) last = null; }, 2700);
+    });
+  })();
+  var popped = {};
+  /* online cat: Mochi sitting with a pill in the player's color; offline or waiting: Pochi sleeping */
+  function catbox(p, asleep) {
+    var pop = !asleep && !popped[p.id] ? ' pop' : ''; if (!asleep) popped[p.id] = 1;
+    return '<div class="catbox' + (asleep ? ' zz' : '') + pop + '" data-cat="1" role="img" aria-label="' + (asleep ? 'Sleeping cat' : 'Cat') + '">' + (asleep ? '<span class="cat pochi sleep"></span>' : '<span class="cat sit"></span>') + '<i class="cushion"></i></div>';
+  }
+  function initial(n) { return Duo.esc((n || '?').trim().charAt(0).toUpperCase() || '?'); }
+  function render() {
+    // players
+    var me = { id: Duo.pid, name: Duo.cfg.name, game: 'lobby', color: Duo.cfg.color, me: true };
+    var all = Duo.assignColors([me].concat(peers.map(function (p) { return { id: p.id, name: p.name, game: p.game, color: p.color }; }))).sort(function (a, b) { return a.me ? -1 : b.me ? 1 : 0; }).slice(0, 4), h = '';
+    all.forEach(function (p, i) {
+      var w = scores[p.id] ? (scores[p.id].wins || 0) : 0;
+      var where = p.me ? 'you' : (p.game === 'lobby' ? 'in the lobby' : 'playing ' + gameName(p.game));
+      h += '<div class="pl ' + p.color + '">' + catbox(p, false) + '<div style="min-width:0"><b>' + Duo.esc(p.name) + (p.me ? ' (you)' : '') + '</b><small><span class="dot"></span>' + Duo.esc(where) + '</small></div><div class="wins">' + w + '<span>wins</span></div></div>';
+    });
+    if (all.length < 2) h += '<div class="pl empty">' + catbox({ id: 'empty', color: '' }, true) + '<div><b>Waiting for player 2</b><small>they join with the same room code</small></div></div>';
+    if (h !== window.__plh) { window.__plh = h; $('#players').innerHTML = h; }
+    (function () { var c = $('#cont'), last = ''; try { last = localStorage.getItem('duo.last') || ''; } catch (e) {} var g = GAMES.filter(function (x) { return x.file === last; })[0];
+      if (!g) { c.hidden = true; return; } c.hidden = false; var h2 = '<a class="surprise" style="display:inline-flex;gap:8px;align-items:center;text-decoration:none;background:var(--sun);color:var(--ink)" href="' + Duo.link(g.file) + '">' + (window.Emo ? Emo.html(g.icon) : '') + ' Play ' + Duo.esc(g.name) + ' again</a>'; if (c.__h !== h2) { c.__h = h2; c.innerHTML = h2; } })();
+    var hs = $('#hearts'); if (!hs.firstChild) { for (var k = 0; k < 6; k++) { var e = document.createElement('i'); e.className = 'hrt'; e.style.setProperty('--d', (k * .6) + 's'); e.style.setProperty('--dx', ((k % 3) - 1) * 26 + 'px'); e.style.setProperty('--c', ['#ec6fa5', '#d9573b', '#3f7cf2'][k % 3]); hs.appendChild(e); } }
+    hs.classList.toggle('on', all.length >= 2);
+    // games
+    var g = '';
+    GAMES.filter(function (x) { return filter === 'all' || x.cat === filter; }).forEach(function (x) {
+      var here = peers.filter(function (p) { return p.game === x.id; });
+      var chips = here.length ? '<div class="here">' + here.map(function (p) { return '<i>' + Duo.esc(p.name) + ' is here</i>'; }).join('') + '</div>' : '';
+      var inner = (x.isNew ? '<span class="new">NEW</span>' : '') + '<span class="tag' + (x.live ? ' live' : '') + '">' + x.tag + '</span><div class="ico" aria-hidden="true">' + x.icon + '</div><h3>' + x.name + '</h3><p>' + x.desc + '</p>' + chips;
+      g += x.file ? '<a class="game" data-cat="' + x.cat + '" href="' + Duo.esc(Duo.link(x.file)) + '">' + inner + '</a>' : '<div class="game soon" data-cat="' + x.cat + '" aria-disabled="true">' + inner + '</div>';
+    });
+    $('#games').innerHTML = g;
+    if (!window.__shown) { window.__shown = 1; var gr = $('#games'); gr.classList.add('enter'); gr.querySelectorAll('.game').forEach(function (e, i) { e.style.setProperty('--i', Math.min(i, 14)); }); setTimeout(function () { gr.classList.remove('enter'); }, 1200); }
+    $('#chips').innerHTML = CATS.map(function (c) { return '<button class="chip" type="button" data-f="' + c[0] + '" aria-pressed="' + (filter === c[0]) + '">' + c[1] + '</button>'; }).join('');
+    $('#sub').textContent = GAMES.filter(function (x) { return x.live; }).length + ' games for two';
+    var f = $('#foot');
+    if (netErr) f.innerHTML = '<span class="msg bad">Connection problem (' + Duo.esc(netErr.message) + '). Retrying...</span>';
+    else f.textContent = 'Room: ' + Duo.cfg.room;
+  }
+  $('#chips').addEventListener('click', function (e) { var b = e.target.closest('[data-f]'); if (!b) return; filter = b.dataset.f; try { localStorage.setItem('duo.filter', filter); } catch (x) {} render(); });
+  $('#surprise').addEventListener('click', function () { var live = GAMES.filter(function (x) { return x.live && x.file; }); var x = live[Math.floor(Math.random() * live.length)]; $('#surprise').classList.add('roll'); setTimeout(function () { location.href = Duo.link(x.file); }, 450); });
+  function gameName(id) { var x = GAMES.filter(function (g) { return g.id === id; })[0]; return x ? x.name : id; }
+
+  var scoreTimer = null;
+  function startNet() {
+    Duo.startPresence('lobby', function (list, err) { peers = list; netErr = err; if (!$('#main').hidden) render(); });
+    function sc() { Duo.scores().then(function (d) { scores = d; if (!$('#main').hidden) render(); }).catch(function () {}); }
+    sc(); clearInterval(scoreTimer); scoreTimer = setInterval(sc, 8000);
+  }
+
+  if (Duo.connected()) { showMain(); startNet(); } else showSetup(false);
+})();
+</script>
+</body>
+</html>

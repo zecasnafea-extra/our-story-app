@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Connections</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+.cnt { text-align: center; font: 800 14px var(--ui); color: var(--muted); }
+.two { display: grid; gap: 14px; grid-template-columns: 1fr; }
+@media (min-width: 700px) { .two { grid-template-columns: 1fr 1fr; } }
+
+.cg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.cw { min-height: 58px; border: 2px solid var(--line); border-radius: 12px; background: #fff; font: 700 clamp(12px, 3.4vw, 17px) var(--head); text-transform: uppercase; box-shadow: var(--lift); padding: 2px; word-break: break-word; }
+.cw.sel { background: var(--sun); transform: translateY(-3px); } .cw:disabled { cursor: default; opacity: .9; }
+.found { border: 2px solid var(--line); border-radius: 12px; padding: 10px; text-align: center; font: 700 15px var(--head); }
+.found small { display: block; font: 800 12px var(--ui); text-transform: uppercase; }
+.lg { display: grid; gap: 4px; font: 700 13px var(--ui); }
+
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Connections</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script src="arc.js"></script>
+<script>
+
+(function () {
+  var BANK = [["Planets", ["mercury", "venus", "mars", "jupiter", "saturn", "uranus", "neptune", "earth"]], ["Card games", ["poker", "bridge", "rummy", "hearts", "spades", "solitaire", "blackjack", "snap"]], ["Pasta", ["penne", "fusilli", "linguine", "rigatoni", "lasagne", "macaroni", "ravioli", "spaghetti"]], ["Dog breeds", ["poodle", "beagle", "boxer", "husky", "collie", "pug", "terrier", "labrador"]], ["Chess pieces", ["king", "queen", "rook", "bishop", "knight", "pawn", "castle", "check"]], ["Instruments", ["violin", "flute", "trumpet", "cello", "harp", "drum", "piano", "oboe"]], ["Programming languages", ["python", "java", "ruby", "swift", "rust", "kotlin", "perl", "haskell"]], ["Currencies", ["dollar", "euro", "pound", "yen", "rupee", "peso", "franc", "dinar"]], ["Fruits", ["apple", "mango", "grape", "peach", "plum", "cherry", "lemon", "melon"]], ["Greek letters", ["alpha", "beta", "gamma", "delta", "sigma", "omega", "theta", "lambda"]], ["Cheeses", ["cheddar", "brie", "gouda", "feta", "mozzarella", "parmesan", "camembert", "halloumi"]], ["Gemstones", ["emerald", "diamond", "sapphire", "opal", "topaz", "amethyst", "pearl", "garnet"]], ["Ball sports", ["soccer", "tennis", "golf", "rugby", "cricket", "baseball", "netball", "volleyball"]], ["Superheroes", ["batman", "superman", "spiderman", "thor", "hulk", "aquaman", "ironman", "wolverine"]], ["Bones", ["femur", "skull", "rib", "spine", "tibia", "pelvis", "humerus", "radius"]], ["Car brands", ["toyota", "ford", "honda", "tesla", "audi", "fiat", "volvo", "mazda"]], ["Capital cities", ["paris", "cairo", "rome", "tokyo", "lima", "oslo", "madrid", "berlin"]], ["Fictional detectives", ["holmes", "poirot", "marple", "morse", "columbo", "watson", "kojak", "maigret"]], ["Bodies of water", ["ocean", "sea", "lake", "river", "pond", "bay", "gulf", "lagoon"]], ["Dances", ["tango", "salsa", "waltz", "ballet", "disco", "samba", "rumba", "flamenco"]], ["Weather", ["rain", "snow", "hail", "fog", "sleet", "drizzle", "thunder", "breeze"]], ["Shades of red", ["crimson", "scarlet", "maroon", "ruby", "cherry", "burgundy", "rose", "cardinal"]], ["___ ball", ["basket", "foot", "base", "snow", "eye", "hand", "dodge", "pin"]], ["___ fish", ["gold", "cat", "sword", "jelly", "star", "cray", "blow", "angel"]], ["___ light", ["sun", "moon", "flash", "head", "spot", "candle", "search", "flood"]], ["___ house", ["green", "light", "full", "dog", "tree", "farm", "club", "play"]], ["Spices", ["pepper", "cumin", "paprika", "ginger", "turmeric", "cinnamon", "saffron", "clove"]], ["Birds", ["eagle", "parrot", "owl", "sparrow", "falcon", "pigeon", "swan", "crow"]], ["Insects", ["ant", "bee", "wasp", "beetle", "moth", "mosquito", "ladybug", "butterfly"]], ["Big cats", ["lion", "tiger", "leopard", "cheetah", "jaguar", "panther", "cougar", "lynx"]], ["Shapes", ["circle", "square", "triangle", "oval", "hexagon", "pentagon", "rectangle", "octagon"]], ["Metals", ["iron", "gold", "silver", "copper", "zinc", "tin", "lead", "nickel"]], ["Tools", ["hammer", "saw", "drill", "wrench", "pliers", "chisel", "screwdriver", "spanner"]], ["Kitchen utensils", ["spoon", "fork", "knife", "ladle", "whisk", "spatula", "colander", "grater"]], ["Clothing", ["jacket", "scarf", "sweater", "jeans", "skirt", "shorts", "hoodie", "cardigan"]], ["Furniture", ["sofa", "desk", "chair", "shelf", "stool", "bench", "wardrobe", "cabinet"]], ["Vegetables", ["carrot", "potato", "onion", "spinach", "broccoli", "cabbage", "celery", "leek"]], ["Trees", ["oak", "pine", "maple", "birch", "cedar", "willow", "elm", "palm"]], ["Months", ["january", "march", "april", "may", "june", "july", "august", "october"]], ["Board games", ["chess", "monopoly", "scrabble", "cluedo", "risk", "checkers", "backgammon", "ludo"]], ["Social media", ["facebook", "twitter", "instagram", "tiktok", "snapchat", "reddit", "youtube", "linkedin"]], ["Fabrics", ["cotton", "silk", "wool", "linen", "denim", "velvet", "satin", "leather"]], ["Greek gods", ["zeus", "hera", "apollo", "athena", "ares", "hermes", "poseidon", "hades"]], ["Scientists", ["newton", "einstein", "darwin", "curie", "galileo", "hawking", "pasteur", "edison"]], ["Disney films", ["frozen", "moana", "bambi", "aladdin", "mulan", "tangled", "cinderella", "dumbo"]], ["Ancient Egypt", ["pharaoh", "pyramid", "sphinx", "mummy", "nile", "papyrus", "scarab", "obelisk"]], ["Kinds of bread", ["baguette", "pita", "naan", "bagel", "ciabatta", "sourdough", "toast", "brioche"]], ["Sea creatures", ["octopus", "dolphin", "shark", "whale", "crab", "squid", "turtle", "seal"]], ["Space", ["comet", "galaxy", "asteroid", "nebula", "meteor", "orbit", "eclipse", "quasar"]]], COL = ['#ffe08a', '#b9e8c3', '#b6d3ff', '#d9c5f5'], MAXM = 6;
+  var SEL = [], selKey = '';
+  function puzzle(m, r, X) {
+    var rnd = X.rng(X.hash(m.id + ':' + r)), gs = X.shuffle(BANK, rnd), pick = [], used = {};
+    gs.forEach(function (g) { if (pick.length >= 4) return; if (g[1].some(function (w) { return used[w]; })) return; var ws = X.shuffle(g[1], rnd).slice(0, 4); g[1].forEach(function (w) { used[w] = 1; }); pick.push({ t: g[0], w: ws }); });
+    var cells = []; pick.forEach(function (g, gi) { g.w.forEach(function (w) { cells.push({ w: w, g: gi }); }); });
+    return { groups: pick, cells: X.shuffle(cells, rnd) };
+  }
+  function guessesOf(m, r) { var v = m.cg && m.cg['r' + r]; return v ? String(v).split('\n').filter(Boolean).map(function (l) { return l.split(',').map(Number); }) : []; }
+  function play(m, r, X) {
+    var pz = puzzle(m, r, X), gl = guessesOf(m, r), p = (r - 1) % 2, found = [], sc = [0, 0], miss = 0, log = [];
+    gl.forEach(function (g) {
+      var gs = g.map(function (i) { return pz.cells[i].g; }), cnt = {}; gs.forEach(function (x) { cnt[x] = (cnt[x] || 0) + 1; });
+      var best = Math.max.apply(null, Object.keys(cnt).map(function (k) { return cnt[k]; }));
+      if (best === 4) { found.push({ g: gs[0], by: p }); sc[p]++; log.push({ p: p, g: g, r: 'ok' }); } else { miss++; p = 1 - p; log.push({ p: 1 - p, g: g, r: best === 3 ? 'away' : 'no' }); }
+    });
+    return { pz: pz, gl: gl, found: found, sc: sc, miss: miss, turn: p, over: found.length === 4 || miss >= MAXM, log: log };
+  }
+  function total(m, X) { var t = [0, 0], r; for (r = 1; r <= Number(m.rounds); r++) { var pl = play(m, r, X); if (pl.over) { t[0] += pl.sc[0]; t[1] += pl.sc[1]; } } return t; }
+  window.__conn = { BANK: BANK };
+  Arc.run({
+    gid: 'conn', title: 'Connections', score: function (m, id, X) { var t = total(m, X); return t[X.pl(m).indexOf(id)]; },
+    intro: 'Sixteen words hide <b>four groups of four</b>. Take turns picking four words you think belong together. A right group scores for you and you go again; a wrong guess passes the turn. You share <b>' + MAXM + ' mistakes</b> per puzzle. Most groups found wins.',
+    settings: [{ key: 'rounds', label: 'Puzzles', opts: [[1, '1'], [2, '2'], [3, '3']], def: 2 }],
+    start: function (s) { return { rounds: s.rounds }; },
+    label: function (m, id, X) { var r = X.roundOf(m, id); if (r > Number(m.rounds)) return 'done'; var pl = play(m, r, X); return pl.over ? 'puzzle ' + r + ' finished' : (X.pl(m)[pl.turn] === id ? 'picking (puzzle ' + r + ')' : 'waiting (puzzle ' + r + ')'); },
+    view: function (m, X) {
+      var N = Number(m.rounds), r = X.roundOf(m, X.ME), oi = X.oppOf(m), pls = X.pl(m);
+      if (r > N) { var t = total(m, X), me = pls.indexOf(X.ME), oe = X.roundOf(m, oi); var done = oe > N || Number(m.rounds) === 0; return { sig: 'end' + t.join('-') + oe, html: oe <= N ? '<h2>You are done</h2><p class="muted">Waiting for ' + X.esc(X.nm(m, oi)) + '...</p>' : X.finish(m, t[me], t[1 - me]), noLeave: oe > N }; }
+      var pl = play(m, r, X), key = m.id + ':' + r + ':' + pl.gl.length; if (selKey !== key) { SEL = []; selKey = key; }
+      var mine = pls[pl.turn] === X.ME && !pl.over, foundIdx = {}; pl.found.forEach(function (f) { foundIdx[f.g] = f; });
+      var h = '<div class="cnt">Puzzle ' + r + ' of ' + N + ' &middot; mistakes ' + pl.miss + '/' + MAXM + '</div>';
+      pl.found.forEach(function (f) { var g = pl.pz.groups[f.g]; h += '<div class="found" style="background:' + COL[f.g] + '"><small>found by ' + X.esc(f.by === pls.indexOf(X.ME) ? 'you' : X.nm(m, pls[f.by])) + '</small>' + X.esc(g.t) + ': ' + g.w.map(X.esc).join(', ') + '</div>'; });
+      if (pl.over && pl.found.length < 4) pl.pz.groups.forEach(function (g, gi) { if (!foundIdx[gi]) h += '<div class="found" style="background:' + COL[gi] + ';opacity:.7"><small>missed</small>' + X.esc(g.t) + ': ' + g.w.map(X.esc).join(', ') + '</div>'; });
+      h += '<div class="cg">'; pl.pz.cells.forEach(function (c, i) { if (foundIdx[c.g]) return; h += '<button class="cw' + (SEL.indexOf(i) >= 0 ? ' sel' : '') + '" type="button" data-act="w" data-i="' + i + '"' + (mine ? '' : ' disabled') + '>' + X.esc(c.w) + '</button>'; }); h += '</div>';
+      if (!pl.over) h += '<div class="cnt">' + (mine ? 'Your turn: pick four words' : X.esc(X.nm(m, pls[pl.turn])) + ' is picking...') + '</div>' + (mine ? '<div class="row" style="justify-content:center"><button class="btn" data-act="go" type="button"' + (SEL.length === 4 ? '' : ' disabled') + '>Submit</button><button class="btn alt" data-act="clr" type="button">Clear</button></div>' : '');
+      var last = pl.log.length ? pl.log[pl.log.length - 1] : null;
+      if (last && last.r !== 'ok') h += '<p class="msg bad" style="text-align:center">' + X.esc(X.nm(m, pls[last.p])) + ': ' + (last.r === 'away' ? 'one away!' : 'not a group.') + '</p>';
+      if (pl.over) h += '<div class="row" style="justify-content:center"><button class="btn" data-act="next" type="button">' + (r >= N ? 'See final score' : 'Next puzzle') + '</button></div>';
+      return { sig: pl.gl.length + '|' + r + '|' + SEL.join('.') + '|' + pl.over, html: h };
+    },
+    click: function (a, t, m, X) {
+      var r = X.roundOf(m, X.ME); if (r > Number(m.rounds)) return; var pl = play(m, r, X), mine = X.pl(m)[pl.turn] === X.ME && !pl.over;
+      if (a === 'next') return X.nextRound(m);
+      if (!mine) return;
+      if (a === 'w') { var i = Number(t.dataset.i), k = SEL.indexOf(i); if (k >= 0) SEL.splice(k, 1); else if (SEL.length < 4) SEL.push(i); X.rerender(); }
+      else if (a === 'clr') { SEL = []; X.rerender(); }
+      else if (a === 'go' && SEL.length === 4) { var g = SEL.slice().sort(function (x, y) { return x - y; }); var s = g.join(','); if (pl.gl.some(function (q) { return q.join(',') === s; })) return; X.set(['cg', 'r' + r], pl.gl.map(function (q) { return q.join(','); }).concat([s]).join('\n')); }
+    }
+  });
+})();
+
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

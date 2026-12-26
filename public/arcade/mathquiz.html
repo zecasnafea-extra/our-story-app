@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Math Quiz</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Math Quiz</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script src="quiz.js"></script>
+<script>
+(function () {
+  function ri(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
+  function pick(a) { return a[ri(0, a.length - 1)]; }
+  /* Build 4 distinct answer options around the right answer. fmt turns a number into text. */
+  function make(text, cat, ans, fmt) {
+    fmt = fmt || String;
+    var vals = [ans], seen = {}, tries = 0, ds = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20];
+    seen[ans] = 1;
+    while (vals.length < 4 && tries++ < 200) {
+      var v = ans + pick(ds) * (Math.random() < 0.5 ? -1 : 1);
+      if (v < 0 || seen[v]) continue; seen[v] = 1; vals.push(v);
+    }
+    for (var n = 1; vals.length < 4; n++) if (!seen[ans + 20 + n]) { seen[ans + 20 + n] = 1; vals.push(ans + 20 + n); }
+    QuizGame.shuffle(vals);
+    return { q: text, cat: cat, o: vals.map(fmt), a: vals.indexOf(ans) };
+  }
+  var GEN = {
+    easy: [
+      function () { var a = ri(11, 69), b = ri(11, 49); return make(a + ' + ' + b + ' = ?', 'Addition', a + b); },
+      function () { var a = ri(40, 99), b = ri(11, 39); return make(a + ' − ' + b + ' = ?', 'Subtraction', a - b); },
+      function () { var a = ri(3, 12), b = ri(3, 12); return make(a + ' × ' + b + ' = ?', 'Multiplication', a * b); },
+      function () { var b = ri(3, 12), c = ri(3, 12); return make((b * c) + ' ÷ ' + b + ' = ?', 'Division', c); }
+    ],
+    medium: [
+      function () { var a = ri(3, 12), b = ri(3, 12), c = ri(2, 30); return make(a + ' × ' + b + ' + ' + c + ' = ?', 'Two steps', a * b + c); },
+      function () { var p = pick([10, 20, 25, 50, 75]), n = ri(1, 20) * 20; return make('What is ' + p + '% of ' + n + '?', 'Percent', n * p / 100); },
+      function () { var n = ri(11, 25); return make(n + '² = ?', 'Squares', n * n); },
+      function () { var x = ri(2, 12), a = ri(2, 9), b = ri(1, 20); return make('Solve for x:  ' + a + 'x + ' + b + ' = ' + (a * x + b), 'Equation', x); },
+      function () { var a = ri(20, 60), b = ri(2, 9), c = ri(2, 9), d = ri(1, 19); return make(a + ' + ' + b + ' × ' + c + ' − ' + d + ' = ?', 'Order of operations', a + b * c - d); }
+    ],
+    hard: [
+      function () { var a = ri(4, 9), c = ri(1, a - 1), x = ri(2, 12), b = ri(1, 20), d = (a - c) * x + b; return make('Solve for x:  ' + a + 'x + ' + b + ' = ' + c + 'x + ' + d, 'Algebra', x); },
+      function () { var n = ri(12, 30); return make('√' + (n * n) + ' = ?', 'Roots', n); },
+      function () { var f = ri(1, 9), d = ri(2, 9), t = [0, 1, 2, 3].map(function (i) { return f + d * i; }); return make(t.join(', ') + ', ?', 'Sequence', f + 4 * d); },
+      function () { var f = ri(1, 5), r = pick([2, 3]), t = [0, 1, 2, 3].map(function (i) { return f * Math.pow(r, i); }); return make(t.join(', ') + ', ?', 'Sequence', f * Math.pow(r, 4)); },
+      function () { var b = pick([2, 3]), n = b === 2 ? ri(7, 12) : ri(4, 6); return make(b + '^' + n + ' = ?', 'Powers', Math.pow(b, n)); },
+      function () { var base = ri(2, 10) * 20, pct = pick([10, 15, 20, 25, 30, 40, 50]), nw = base + base * pct / 100; return make('A price goes from ' + base + ' to ' + nw + '. What is the percent increase?', 'Percent change', pct, function (v) { return v + '%'; }); },
+      function () { var u = ri(2, 9), n1 = ri(2, 6), n2 = n1 + ri(2, 6); return make('If ' + n1 + ' pens cost ' + (u * n1) + ', how much do ' + n2 + ' pens cost?', 'Logic', u * n2); },
+      function () { var b = ri(3, 12), a = ri(40, 200); return make('What is the remainder of ' + a + ' ÷ ' + b + '?', 'Remainders', a % b); }
+    ]
+  };
+  QuizGame({
+    gid: 'math', title: 'Math Quiz', total: 10,
+    intro: 'You both get the same 10 math questions and race to answer. A correct answer is worth 10 points, plus up to 10 bonus points for being fast. A wrong answer or running out of time scores 0. The higher total wins, and equal totals are a tie. You can also press A, B, C or D.',
+    settings: [{ key: 'level', label: 'Difficulty', def: 'medium', options: [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']] }],
+    limit: function (s) { return { easy: 15, medium: 20, hard: 30 }[s.level]; },
+    label: function (s) { return s.level; },
+    makeQuestions: function (s, n) {
+      var gens = GEN[s.level], out = [], seen = {}, guard = 0;
+      while (out.length < n && guard++ < 300) { var q = pick(gens)(); if (seen[q.q]) continue; seen[q.q] = 1; out.push(q); }
+      return out;
+    }
+  });
+})();
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

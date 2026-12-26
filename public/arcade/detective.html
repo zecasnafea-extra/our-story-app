@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Detective Game</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+.opt { display: flex; align-items: flex-start; gap: 10px; width: 100%; text-align: left; padding: 8px 12px; border: 2px solid var(--line); border-radius: 14px; background: #fff; box-shadow: var(--pop); font: 700 15px/1.35 var(--ui); color: var(--ink); cursor: pointer; }
+.opt[aria-pressed=true] { background: var(--sun); }
+.opt.good { background: #dcf7e6; } .opt.bad { background: #ffd0d0; }
+.opt .k { flex: none; font: 700 14px var(--head); min-width: 22px; color: var(--muted); }
+.opt:disabled { cursor: default; box-shadow: none; }
+.list { display: grid; gap: 8px; }
+.sub { font: 700 16px var(--head); margin: 6px 0 2px; }
+.note { padding: 8px 12px; border: 2px solid var(--line); border-radius: 14px; background: var(--cream); font-weight: 700; font-size: 15px; line-height: 1.4; }
+.note.sec { background: #f1e8ff; }
+.note ul { margin: 4px 0 0; padding-left: 18px; }
+.sus { border: 2px solid var(--line); border-radius: 14px; background: #fff; padding: 8px 12px; box-shadow: var(--pop); font-weight: 700; font-size: 15px; line-height: 1.4; }
+.sus.out { opacity: .45; }
+.sus.sel { background: var(--sun); }
+.sus .nm { font: 700 17px var(--head); }
+.sus .acts { display: flex; gap: 8px; margin-top: 6px; }
+.ev { display: flex; gap: 6px; align-items: center; }
+.qa { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; padding: 8px 12px; border: 2px solid var(--line); border-radius: 14px; background: var(--cream); font-weight: 700; font-size: 15px; }
+.qa .n { font: 700 14px var(--head); color: var(--muted); }
+.qa .a { color: #1c5fd1; }
+.tl { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; padding: 8px 12px; border: 2px solid var(--line); border-radius: 14px; background: #fff; font-weight: 700; font-size: 15px; }
+.tl .n { font: 700 16px var(--head); color: var(--muted); }
+.tl .mv { display: flex; gap: 4px; }
+.tl.good { background: #dcf7e6; } .tl.bad { background: #ffd0d0; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { padding: 4px 10px; border: 2px solid var(--line); border-radius: 99px; background: #fff; font: 800 12px var(--ui); cursor: pointer; }
+.ask { display: flex; gap: 10px; }
+.ask .field { flex: 1; }
+.rowt { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; padding: 6px 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--cream); font-weight: 800; }
+.note, .sus { animation: dslide .3s ease-out backwards; } .opt.good, .opt.bad { animation: dpop .3s cubic-bezier(.3,1.6,.5,1); }
+.opt:hover:not(:disabled) { transform: translateY(-2px); } .opt[aria-pressed=true] { transform: translateY(1px); }
+@keyframes dslide { from { transform: translateX(-14px) rotate(-1deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes dpop { from { transform: scale(.94); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Detective Game</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script src="detective.js"></script>
+<script>
+(function () {
+  var $ = function (s) { return document.querySelector(s); };
+  var D = window.DET, GID = 'detective', ME = Duo.pid;
+  var MODES = {
+    alibi: { name: 'Alibi', desc: 'One of you is the detective, the other the suspect with a secret alibi. Question the suspect, then decide if the alibi holds. Roles swap each round.' },
+    cases: { name: 'Case Files', desc: 'You both study the same crime on your own. Name the culprit, motive and method and pick your best evidence.' },
+    impostor: { name: 'Find the Impostor', desc: 'Five suspects, six clues. Rule out the innocent, accuse the guilty one and name the clue that exposes them.' },
+    timeline: { name: 'Timeline Detective', desc: 'Put the events in order, then work out whose alibi is impossible and why.' }
+  };
+  var COUNT = { cases: 2, impostor: 3, timeline: 3 }, DATA = { cases: D.cases, impostor: D.impostor, timeline: D.timeline, alibi: D.alibi };
+  var lr = 0, S, mode = 'cases', rounds = 2, curId = null, k = 0, stage = 'work', ui = {}, last = null, t0 = 0, awarded = {}, msg = '', lastSig = '', draft = '', verd = { v: '', pick: -1 };
+  $('#back').href = Duo.backLink();
+  function esc(t) { return Duo.esc(t); }
+  function pl(m) { return String(m.players).split(','); }
+  function oppOf(m) { return pl(m).filter(function (x) { return x !== ME; })[0]; }
+  function nm(m, id) { return (m.names && m.names[id]) || 'Player'; }
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), x = a[i]; a[i] = a[j]; a[j] = x; } return a; }
+  function range(n) { var a = []; for (var i = 0; i < n; i++) a.push(i); return a; }
+  function lines(s) { return s ? String(s).split('\n') : []; }
+  function idxList(s) { return String(s).split(',').map(Number); }
+
+  /* ---------- scoring (pure, auto-judged) ---------- */
+  function scoreCase(c, u, ms) {
+    var b = { cul: 0, mot: 0, met: 0, ev: 0, speed: 0 };
+    if (u.cul >= 0) b.cul = u.cul === c.culprit ? 10 : -5;
+    if (u.mot === c.motive) b.mot = 5;
+    if (u.met === c.method) b.met = 5;
+    Object.keys(u.ev || {}).forEach(function (e) { if (c.key.indexOf(Number(e)) >= 0) b.ev += 2; });
+    if (u.cul === c.culprit) b.speed = Math.round(5 * Math.max(0, 1 - ms / 300000));
+    var t = b.cul + b.mot + b.met + b.ev + b.speed;
+    return { b: b, pts: Math.max(0, t) };
+  }
+  function scoreImp(c, u, ms) {
+    var b = { cul: 0, exp: 0, speed: 0 };
+    if (u.cul >= 0) b.cul = u.cul === c.culprit ? 10 : -3;
+    if (u.cul === c.culprit && u.exp === c.expose) b.exp = 5;
+    if (u.cul === c.culprit) b.speed = Math.round(5 * Math.max(0, 1 - ms / 180000));
+    return { b: b, pts: Math.max(0, b.cul + b.exp + b.speed) };
+  }
+  function scoreTl(t, u) {
+    var pos = 0; u.ord.forEach(function (e, i) { if (t.order[i] === e) pos++; });
+    var b = { pos: pos * 2, who: u.who === t.bad ? 5 : 0, why: u.why === t.reason ? 3 : 0 };
+    return { b: b, pts: b.pos + b.who + b.why, correct: pos };
+  }
+  function alibiPts(a, vd, pick) {
+    var d = 0; if ((vd === 'g') === a.guilty) { d = 10; if (a.guilty && pick === a.bad) d += 5; }
+    return { d: d, s: 15 - d };
+  }
+  window.__det = { scoreCase: scoreCase, scoreImp: scoreImp, scoreTl: scoreTl, alibiPts: alibiPts };
+
+  /* ---------- shared UI ---------- */
+  function bar() {
+    var m = S.M, act = S.active(), o = S.opp(), h = '';
+    function pill(id, name, sub, sc) { return '<div class="pill ' + Duo.colorOf(id) + '"><div class="av">' + esc((name || '?').charAt(0).toUpperCase()) + '</div><div style="min-width:0"><b>' + esc(name) + '</b><small>' + sub + '</small></div>' + (sc == null ? '' : '<div class="sc">' + sc + '</div>') + '</div>'; }
+    var oi = act ? oppOf(m) : null;
+    function sub(id) {
+      if (m.mode === 'alibi') return m.phase === 'done' ? 'match over' : (dId(m) === id ? 'detective' : 'suspect');
+      var n = 0; (m.q ? idxList(m.q) : []).forEach(function (_, i) { if (m.res && m.res[i] && m.res[i][id] != null) n++; }); return n + '/' + idxList(m.q).length + ' cases';
+    }
+    function sc(id) { if (m.mode === 'alibi') return (m.score && m.score[id]) || 0; return null; }
+    h += pill(ME, Duo.cfg.name + ' (you)', act ? sub(ME) : 'ready', act ? sc(ME) : null);
+    if (act) h += pill(oi, nm(m, oi), sub(oi), sc(oi));
+    else if (o) h += pill(o.id, o.name, 'here now');
+    else h += '<div class="pill off"><div class="av">?</div><div><b>Waiting</b><small>open the game on their PC</small></div></div>';
+    $('#bar').innerHTML = h;
+    var net = $('#net'); net.className = 'net ' + (S.err ? 'bad' : 'on'); net.lastChild.textContent = S.err ? 'reconnecting' : 'online';
+  }
+  function opt(label, on, attrs, cls, key) { return '<button class="opt' + (cls ? ' ' + cls : '') + '" type="button" aria-pressed="' + !!on + '" ' + attrs + '>' + (key ? '<span class="k">' + key + '</span>' : '') + '<span>' + esc(label) + '</span></button>'; }
+  function leaveBtn() { return '<div class="row" style="justify-content:center"><button class="btn alt sm" data-act="leave" type="button">Leave match</button></div>'; }
+
+  /* ---------- start screen ---------- */
+  function startHTML() {
+    var o = S.opp();
+    return '<div class="panel"><h2>Detective Game</h2><p>Four ways to play. Pick one for this match.</p><div class="list">' +
+      Object.keys(MODES).map(function (id) { return opt(MODES[id].name + ': ' + MODES[id].desc, mode === id, 'data-mode="' + id + '"', '', ''); }).join('') + '</div>' +
+      (mode === 'alibi' ? '<div><b style="font-size:14px">Rounds (each of you is detective equally)</b><div class="seg" style="margin-top:6px">' + [2, 4].map(function (n) { return '<button type="button" data-rounds="' + n + '" aria-pressed="' + (rounds === n) + '">' + n + '</button>'; }).join('') + '</div></div>' : '') +
+      '<p class="muted" style="margin:0">' + (mode === 'alibi' ? 'Detective: up to 8 questions, then a verdict. Correct verdict 10 points, plus 5 for naming the clue the alibi clashes with. The suspect scores whatever the detective misses (15 minus the detective\'s points).' : mode === 'cases' ? 'Per case: culprit +10 (wrong -5), motive +5, method +5, each key clue +2 (pick up to 3), up to +5 for speed. 2 cases.' : mode === 'impostor' ? 'Per case: culprit +10 (wrong -3), exposing clue +5, up to +5 for speed. 3 cases.' : 'Per mystery: +2 for each event in the right place, +5 for the impossible alibi, +3 for the reason. 3 mysteries.') + ' Higher total wins, equal is a tie.</p>' +
+      '<div class="row"><button class="btn" data-act="start" type="button"' + (o ? '' : ' disabled') + '>' + (o ? 'Start with ' + esc(o.name) : 'Waiting for the other player') + '</button>' + (S.joinable() ? '<button class="btn mint" data-act="join" type="button">Join running match</button>' : '') + '</div></div>';
+  }
+  function startMatch() {
+    var o = S.opp(); if (!o) return;
+    var names = {}; names[ME] = Duo.cfg.name; names[o.id] = o.name;
+    var m0 = { id: Duo.uid(), players: ME + ',' + o.id, names: names, mode: mode, phase: 'run' };
+    if (mode === 'alibi') { m0.total = rounds; m0.round = 1; m0.q = shuffle(range(D.alibi.length)).slice(0, rounds).join(','); m0.log = ''; m0.ans = ''; m0.vd = ''; m0.pick = -1; m0.phase = 'play'; var sc = {}; sc[ME] = 0; sc[o.id] = 0; m0.score = sc; }
+    else m0.q = shuffle(range(DATA[mode].length)).slice(0, COUNT[mode]).join(',');
+    curId = null; msg = ''; draft = ''; verd = { v: '', pick: -1 }; lastSig = '';
+    S.start(m0).catch(function () { alert('Could not start. Check the connection.'); });
+  }
+  function sync(m) {
+    if (m.id === curId) return; curId = m.id; ui = {}; last = null; stage = 'work'; k = 0; t0 = Date.now(); verd = { v: '', pick: -1 };
+    if (m.mode !== 'alibi') { var n = idxList(m.q).length; while (k < n && m.res && m.res[k] && m.res[k][ME] != null) k++; }
+  }
+
+  /* ---------- parallel modes ---------- */
+  function caseHTML(m, c) {
+    var perm = ui.pm || (ui.pm = shuffle(range(4))), pm = ui.pm2 || (ui.pm2 = shuffle(range(4)));
+    var h = '<div class="sub">' + esc(c.title) + '</div><div class="note">' + esc(c.summary) + '</div><div class="sub">Suspects</div><div class="list">' +
+      c.suspects.map(function (s, i) { return opt(s, ui.cul === i, 'data-cul="' + i + '"', '', ''); }).join('') + '</div><div class="sub">Clues (tap up to 3 as your key evidence)</div><div class="list">' +
+      c.clues.map(function (t, i) { return opt(t, !!(ui.ev && ui.ev[i]), 'data-ev="' + i + '"', '', i + 1); }).join('') + '</div><div class="sub">Motive</div><div class="list">' +
+      perm.map(function (i) { return opt(c.motives[i], ui.mot === i, 'data-mot="' + i + '"', '', ''); }).join('') + '</div><div class="sub">Method</div><div class="list">' +
+      pm.map(function (i) { return opt(c.methods[i], ui.met === i, 'data-met="' + i + '"', '', ''); }).join('') + '</div>';
+    var ready = ui.cul >= 0 && ui.mot >= 0 && ui.met >= 0;
+    return h + '<p class="msg bad" style="text-align:center">' + esc(msg) + '</p><div class="row" style="justify-content:center"><button class="btn" data-act="submit" type="button"' + (ready ? '' : ' disabled') + '>Accuse</button></div>';
+  }
+  function caseSolved(c, l) {
+    var u = l.u, b = l.s.b, h = '<div class="sub">' + esc(c.title) + ': solved</div><div class="banner ' + (u.cul === c.culprit ? 'win' : 'lose') + '">' + (u.cul === c.culprit ? 'Right culprit: ' : 'Wrong culprit. It was ') + esc(c.suspects[c.culprit]) + '<br><small>' + l.s.pts + ' points</small></div>';
+    h += '<div class="note">' + esc(c.why) + '</div><div class="list">' +
+      '<div class="rowt"><span>Culprit</span><span>' + (u.cul === c.culprit ? 'right' : 'wrong') + '</span><b>' + (b.cul > 0 ? '+' : '') + b.cul + '</b></div>' +
+      '<div class="rowt"><span>Motive: ' + esc(c.motives[c.motive]) + '</span><span>' + (u.mot === c.motive ? 'right' : 'wrong') + '</span><b>+' + b.mot + '</b></div>' +
+      '<div class="rowt"><span>Method: ' + esc(c.methods[c.method]) + '</span><span>' + (u.met === c.method ? 'right' : 'wrong') + '</span><b>+' + b.met + '</b></div>' +
+      '<div class="rowt"><span>Key clues found</span><span>' + (b.ev / 2) + ' of 3</span><b>+' + b.ev + '</b></div>' +
+      '<div class="rowt"><span>Speed bonus</span><span>' + Math.round(l.ms / 1000) + ' s</span><b>+' + b.speed + '</b></div></div><div class="sub">The key clues</div><div class="list">' +
+      c.key.map(function (i) { return '<div class="note">' + esc(c.clues[i]) + '</div>'; }).join('') + '</div>';
+    return h;
+  }
+  function impHTML(m, c) {
+    var h = '<div class="sub">' + esc(c.title) + '</div><div class="note">' + esc(c.intro) + '</div><div class="sub">Suspects (rule out the innocent, then accuse)</div><div class="list">';
+    c.suspects.forEach(function (s, i) {
+      var out = ui.out && ui.out[i];
+      h += '<div class="sus' + (out ? ' out' : '') + (ui.cul === i ? ' sel' : '') + '"><div class="nm">' + esc(s.n) + '</div>' + esc(s.p) + '<br><i>"' + esc(s.s) + '"</i><div class="acts"><button class="btn sm ' + (ui.cul === i ? '' : 'alt') + '" type="button" data-cul="' + i + '">' + (ui.cul === i ? 'Accused' : 'Accuse') + '</button><button class="btn sm alt" type="button" data-out="' + i + '">' + (out ? 'Bring back' : 'Rule out') + '</button></div></div>';
+    });
+    h += '</div><div class="sub">Evidence (tap the clue that exposes the culprit)</div><div class="list">' + c.evidence.map(function (t, i) { return opt(t, ui.exp === i, 'data-exp="' + i + '"', '', i + 1); }).join('') + '</div>';
+    return h + '<p class="msg bad" style="text-align:center">' + esc(msg) + '</p><div class="row" style="justify-content:center"><button class="btn" data-act="submit" type="button"' + (ui.cul >= 0 && ui.exp >= 0 ? '' : ' disabled') + '>Final accusation</button></div>';
+  }
+  function impSolved(c, l) {
+    var u = l.u, b = l.s.b;
+    return '<div class="sub">' + esc(c.title) + ': solved</div><div class="banner ' + (u.cul === c.culprit ? 'win' : 'lose') + '">' + (u.cul === c.culprit ? 'You caught ' : 'Wrong. The impostor was ') + esc(c.suspects[c.culprit].n) + '<br><small>' + l.s.pts + ' points</small></div><div class="note">' + esc(c.why) + '</div><div class="list"><div class="rowt"><span>Culprit</span><span>' + (u.cul === c.culprit ? 'right' : 'wrong') + '</span><b>' + (b.cul > 0 ? '+' : '') + b.cul + '</b></div><div class="rowt"><span>Exposing clue</span><span>' + (u.exp === c.expose ? 'right' : 'wrong') + '</span><b>+' + b.exp + '</b></div><div class="rowt"><span>Speed bonus</span><span>' + Math.round(l.ms / 1000) + ' s</span><b>+' + b.speed + '</b></div></div><div class="sub">The exposing clue</div><div class="note">' + esc(c.evidence[c.expose]) + '</div>';
+  }
+  function tlHTML(m, t) {
+    if (!ui.ord) { var o; do { o = shuffle(range(6)); } while (o.join() === t.order.join()); ui.ord = o; }
+    var rp = ui.rp || (ui.rp = shuffle(range(4)));
+    var h = '<div class="sub">' + esc(t.title) + '</div><div class="note">' + esc(t.intro) + '</div><div class="sub">Put the events in order (earliest first)</div><div class="list">';
+    ui.ord.forEach(function (e, i) { h += '<div class="tl"><span class="n">' + (i + 1) + '</span><span>' + esc(t.events[e]) + '</span><span class="mv"><button class="btn alt sm" type="button" data-mv="' + i + ',-1" aria-label="Move up"' + (i === 0 ? ' disabled' : '') + '>&uarr;</button><button class="btn alt sm" type="button" data-mv="' + i + ',1" aria-label="Move down"' + (i === 5 ? ' disabled' : '') + '>&darr;</button></span></div>'; });
+    h += '</div><div class="sub">Whose alibi is impossible?</div><div class="list">' + t.people.map(function (p, i) { return opt(p, ui.who === i, 'data-who="' + i + '"', '', ''); }).join('') + '</div><div class="sub">Why?</div><div class="list">' + rp.map(function (i) { return opt(t.reasons[i], ui.why === i, 'data-why="' + i + '"', '', ''); }).join('') + '</div>';
+    return h + '<div class="row" style="justify-content:center"><button class="btn" data-act="submit" type="button"' + (ui.who >= 0 && ui.why >= 0 ? '' : ' disabled') + '>Submit</button></div>';
+  }
+  function tlSolved(t, l) {
+    var u = l.u, b = l.s.b, h = '<div class="sub">' + esc(t.title) + ': solved</div><div class="banner ' + (l.s.pts >= 14 ? 'win' : 'lose') + '">' + l.s.pts + ' points<br><small>' + l.s.correct + ' of 6 events in the right place</small></div><div class="sub">Correct order (your place marked)</div><div class="list">';
+    t.order.forEach(function (e, i) { h += '<div class="tl ' + (u.ord[i] === e ? 'good' : 'bad') + '"><span class="n">' + (i + 1) + '</span><span>' + esc(t.events[e]) + '</span><span>' + (u.ord[i] === e ? '✔' : '✖') + '</span></div>'; });
+    return h + '</div><div class="list"><div class="rowt"><span>Impossible alibi: ' + esc(t.people[t.bad]) + '</span><span>' + (u.who === t.bad ? 'right' : 'wrong') + '</span><b>+' + b.who + '</b></div><div class="rowt"><span>Reason: ' + esc(t.reasons[t.reason]) + '</span><span>' + (u.why === t.reason ? 'right' : 'wrong') + '</span><b>+' + b.why + '</b></div></div>';
+  }
+  function finalHTML(m) {
+    var ids = pl(m), n = idxList(m.q).length, tot = {}, done = {};
+    ids.forEach(function (id) { tot[id] = 0; done[id] = 0; for (var i = 0; i < n; i++) { var v = m.res && m.res[i] && m.res[i][id]; if (v != null) { tot[id] += Number(v); done[id]++; } } });
+    var oi = oppOf(m), both = done[ME] === n && done[oi] === n;
+    var h = '<div class="panel"><h2>Case closed</h2>';
+    if (!both) return h + '<p>You scored <b>' + tot[ME] + '</b>. Waiting for ' + esc(nm(m, oi)) + ' to finish (' + done[oi] + ' of ' + n + ' cases)...</p>' + leaveBtn() + '</div>';
+    var w = tot[ME] === tot[oi] ? null : (tot[ME] > tot[oi] ? ME : oi);
+    if (w === ME && !awarded[m.id]) { awarded[m.id] = true; Duo.award('detective_' + m.id, 'detective').catch(function () { awarded[m.id] = false; }); }
+    h += '<div class="banner ' + (w === null ? 'tie' : w === ME ? 'win' : 'lose') + '">' + (w === null ? 'It is a tie!' : w === ME ? 'You are the better detective!' : esc(nm(m, w)) + ' wins.') + '</div><div class="big">' + esc(nm(m, ids[0])) + ' ' + tot[ids[0]] + ' &ndash; ' + tot[ids[1]] + ' ' + esc(nm(m, ids[1])) + '</div><div class="list">';
+    for (var i = 0; i < n; i++) h += '<div class="rowt"><span>' + esc(DATA[m.mode][idxList(m.q)[i]].title) + '</span><span>' + (m.res[i][ids[0]]) + '</span><span>' + (m.res[i][ids[1]]) + '</span></div>';
+    return h + '</div><div class="row" style="justify-content:center"><button class="btn" data-act="start" type="button"' + (S.opp() ? '' : ' disabled') + '>Play again</button><button class="btn alt" data-act="leave" type="button">Close</button></div></div>';
+  }
+
+  /* ---------- Alibi ---------- */
+  function dId(m) { return pl(m)[(m.round - 1) % 2]; }
+  function aCase(m) { return D.alibi[idxList(m.q)[m.round - 1]]; }
+  function alibiHTML(m) {
+    var a = aCase(m), det = dId(m), isD = det === ME, sus = oppOf2(m, det), qs = lines(m.log), as = lines(m.ans), pend = qs.length > as.length;
+    if (m.phase === 'done') return alibiFinal(m);
+    var h = '<div class="panel"><div class="muted" style="text-align:center">Round ' + m.round + ' of ' + m.total + ' &middot; ' + esc(a.title) + '</div><div class="note"><b>The crime:</b> ' + esc(a.crime) + '<br><b>Suspect:</b> ' + esc(a.suspect) + ' (played by ' + esc(nm(m, sus)) + ')</div>';
+    if (isD) { h += '<div class="sub">Evidence file</div><div class="list">' + a.evidence.map(function (t, i) { return '<div class="note">' + (i + 1) + '. ' + esc(t) + '</div>'; }).join('') + '</div>'; }
+    else h += '<div class="note sec"><b>Your secret alibi (do not show it!)</b><br>' + esc(a.script.alibi) + '<ul>' + a.script.timeline.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul><b>Remember:</b><ul>' + a.script.details.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul><span class="muted">Answer from your script. If you are asked something it does not cover, invent a detail that fits and does not clash with it.</span></div>';
+    if (qs.length) { h += '<div class="sub">Questioning</div><div class="list">' + qs.map(function (q, i) { return '<div class="qa"><span class="n">Q' + (i + 1) + '</span><span>' + esc(q) + '</span>' + (as[i] !== undefined ? '<span class="n">A</span><span class="a">' + esc(as[i]) + '</span>' : '') + '</div>'; }).join('') + '</div>'; }
+    if (m.phase === 'reveal') {
+      var ok = (m.vd === 'g') === a.guilty;
+      h += '<div class="banner ' + (isD ? (ok ? 'win' : 'lose') : (ok ? 'lose' : 'win')) + '">' + (a.guilty ? 'The alibi was false.' : 'The alibi was true.') + '<br><small>Detective verdict: ' + (m.vd === 'g' ? 'guilty' + (m.pick >= 0 ? ' (clue ' + (Number(m.pick) + 1) + ')' : '') : 'innocent') + '</small></div><div class="note">' + esc(a.why) + (a.guilty ? '<br><b>Clashing clue:</b> ' + (a.bad + 1) + '. ' + esc(a.evidence[a.bad]) : '') + '</div><div class="rowt"><span>Detective ' + esc(nm(m, det)) + '</span><span></span><b>+' + m.dp + '</b></div><div class="rowt"><span>Suspect ' + esc(nm(m, sus)) + '</span><span></span><b>+' + m.sp + '</b></div><div class="row" style="justify-content:center"><button class="btn" data-act="anext" type="button">' + (m.round < m.total ? 'Next round' : 'See results') + '</button></div></div>';
+      return h + leaveBtn();
+    }
+    if (isD) {
+      if (ui.verdict) {
+        h += '<div class="sub">Your verdict</div><div class="list">' + opt('Guilty: the alibi clashes with the evidence', verd.v === 'g', 'data-vd="g"', '', '') + opt('Innocent: the alibi holds', verd.v === 'i', 'data-vd="i"', '', '') + '</div>';
+        if (verd.v === 'g') h += '<div class="sub">Which clue does it clash with?</div><div class="list">' + a.evidence.map(function (t, i) { return opt(t, verd.pick === i, 'data-pick="' + i + '"', '', i + 1); }).join('') + '</div>';
+        h += '<div class="row" style="justify-content:center"><button class="btn" data-act="verdict" type="button"' + (verd.v === 'i' || (verd.v === 'g' && verd.pick >= 0) ? '' : ' disabled') + '>Deliver verdict</button><button class="btn alt" data-act="back" type="button">Keep questioning</button></div>';
+      } else {
+        h += pend ? '<p class="muted" style="text-align:center">Waiting for ' + esc(nm(m, sus)) + ' to answer...</p>' : '<div class="ask"><input class="field" id="inQ" data-focus type="text" autocomplete="off" maxlength="140" placeholder="Ask the suspect a question (' + (8 - qs.length) + ' left)" value="' + esc(draft) + '"' + (qs.length >= 8 ? ' disabled' : '') + '><button class="btn" data-act="ask" type="button"' + (qs.length >= 8 ? ' disabled' : '') + '>Ask</button></div><div class="chips">' + ['Where were you at the time of the crime?', 'Who can confirm that?', 'What time did you leave?', 'What were you wearing?', 'How did you travel?', 'Did you use a bike, car or phone?'].map(function (q) { return '<button class="chip" type="button" data-q="' + esc(q) + '">' + esc(q) + '</button>'; }).join('') + '</div>';
+        h += '<div class="row" style="justify-content:center"><button class="btn sun" data-act="accuse" type="button">Make my verdict</button></div>';
+      }
+    } else h += pend ? '<div class="ask"><input class="field" id="inA" data-focus type="text" autocomplete="off" maxlength="160" placeholder="Answer: ' + esc(qs[qs.length - 1]) + '" value="' + esc(draft) + '"><button class="btn" data-act="answer" type="button">Answer</button></div>' : '<p class="muted" style="text-align:center">Waiting for ' + esc(nm(m, det)) + ' to ask a question or give a verdict...</p>';
+    return h + '<p class="msg bad" style="text-align:center">' + esc(msg) + '</p></div>' + leaveBtn();
+  }
+  function oppOf2(m, id) { return pl(m).filter(function (x) { return x !== id; })[0]; }
+  function alibiFinal(m) {
+    var ids = pl(m), a = m.score[ids[0]] || 0, b = m.score[ids[1]] || 0, w = a === b ? null : (a > b ? ids[0] : ids[1]);
+    if (w === ME && !awarded[m.id]) { awarded[m.id] = true; Duo.award('detective_' + m.id, 'detective').catch(function () { awarded[m.id] = false; }); }
+    return '<div class="panel"><h2>Case closed</h2><div class="banner ' + (w === null ? 'tie' : w === ME ? 'win' : 'lose') + '">' + (w === null ? 'It is a tie!' : w === ME ? 'You win the match!' : esc(nm(m, w)) + ' wins the match.') + '</div><div class="big">' + esc(nm(m, ids[0])) + ' ' + a + ' &ndash; ' + b + ' ' + esc(nm(m, ids[1])) + '</div><div class="row" style="justify-content:center"><button class="btn" data-act="start" type="button"' + (S.opp() ? '' : ' disabled') + '>Play again</button><button class="btn alt" data-act="leave" type="button">Close</button></div></div>';
+  }
+
+  /* ---------- render ---------- */
+  function render() {
+    bar();
+    var st = $('#stage'), m = S.M;
+    if (!Duo.connected()) { st.innerHTML = '<div class="panel"><h2>Not connected</h2><p>Open the lobby and enter your database link and room code first.</p><a class="btn" href="' + esc(Duo.backLink()) + '">Open lobby</a></div>'; return; }
+    if (!S.active()) { lastSig = ''; st.innerHTML = startHTML(); return; }
+    sync(m);
+    if (m.mode === 'alibi' && m.round !== lr) { lr = m.round; verd = { v: '', pick: -1 }; ui = {}; draft = ''; }
+    var sig = JSON.stringify([m.id, m.phase, m.round, m.log, m.ans, m.vd, m.pick, m.score, k, stage, ui, verd, msg, m.res]);
+    if (sig === lastSig) return; lastSig = sig;
+    var h;
+    if (m.mode === 'alibi') h = alibiHTML(m);
+    else {
+      var n = idxList(m.q).length;
+      if (k >= n) h = finalHTML(m);
+      else {
+        var c = DATA[m.mode][idxList(m.q)[k]];
+        h = '<div class="panel"><div class="muted" style="text-align:center">' + esc(MODES[m.mode].name) + ' &middot; case ' + (k + 1) + ' of ' + n + '</div>';
+        if (stage === 'work') h += m.mode === 'cases' ? caseHTML(m, c) : m.mode === 'impostor' ? impHTML(m, c) : tlHTML(m, c);
+        else h += (m.mode === 'cases' ? caseSolved(c, last) : m.mode === 'impostor' ? impSolved(c, last) : tlSolved(c, last)) + '<div class="row" style="justify-content:center"><button class="btn" data-act="next" type="button">' + (k + 1 < n ? 'Next case' : 'See results') + '</button></div>';
+        h += '</div>' + leaveBtn();
+      }
+    }
+    var keepFocus = document.activeElement && /^in[QA]$/.test(document.activeElement.id) ? document.activeElement.id : null;
+    st.innerHTML = h;
+    var f = st.querySelector('[data-focus]'); if (f) { f.focus(); var l = f.value.length; try { f.setSelectionRange(l, l); } catch (e) {} }
+  }
+
+  /* ---------- actions ---------- */
+  function submitCase(m) {
+    var c = DATA[m.mode][idxList(m.q)[k]], ms = Date.now() - t0, s, u = ui;
+    if (m.mode === 'cases') { if (!(u.cul >= 0 && u.mot >= 0 && u.met >= 0)) return; s = scoreCase(c, u, ms); }
+    else if (m.mode === 'impostor') { if (!(u.cul >= 0 && u.exp >= 0)) return; s = scoreImp(c, u, ms); }
+    else { if (!(u.who >= 0 && u.why >= 0)) return; s = scoreTl(c, u); }
+    last = { u: JSON.parse(JSON.stringify(u)), s: s, ms: ms }; stage = 'done'; lastSig = '';
+    S.setIn(['res', String(k), ME], s.pts).catch(function () { msg = 'Could not send your score. Try again.'; stage = 'work'; render(); });
+  }
+  function alibiSend(p) { msg = ''; lastSig = ''; S.patch(p).catch(function () { msg = 'Could not send. Try again.'; lastSig = ''; render(); }); }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-act],[data-mode],[data-rounds],[data-cul],[data-ev],[data-mot],[data-met],[data-out],[data-exp],[data-mv],[data-who],[data-why],[data-vd],[data-pick],[data-q]'); if (!t) return;
+    var d = t.dataset;
+    if (d.mode) { mode = d.mode; lastSig = ''; return render(); }
+    if (d.rounds) { rounds = Number(d.rounds); lastSig = ''; return render(); }
+    if (d.act === 'start') return startMatch(); if (d.act === 'join') { lastSig = ''; return S.join(); }
+    if (!S.active()) return; var m = S.M;
+    if (d.act === 'leave') { curId = null; lastSig = ''; return S.leave(); }
+    if (m.mode === 'alibi') {
+      var det = dId(m), isD = det === ME, qs = lines(m.log), as = lines(m.ans);
+      if (d.q !== undefined) { var inp = $('#inQ'); if (inp) { inp.value = d.q; draft = d.q; inp.focus(); } return; }
+      if (d.act === 'ask' && isD && m.phase === 'play') { var q = ($('#inQ').value || '').replace(/\s+/g, ' ').trim(); if (q.length < 3) { msg = 'Type a question.'; lastSig = ''; return render(); } if (qs.length >= 8 || qs.length > as.length) return; draft = ''; return alibiSend({ log: (m.log ? m.log + '\n' : '') + q }); }
+      if (d.act === 'answer' && !isD && m.phase === 'play') { var a = ($('#inA').value || '').replace(/\s+/g, ' ').trim(); if (a.length < 1) { msg = 'Type an answer.'; lastSig = ''; return render(); } if (qs.length <= as.length) return; draft = ''; return alibiSend({ ans: (m.ans ? m.ans + '\n' : '') + a }); }
+      if (d.act === 'accuse' && isD) { ui.verdict = true; draft = ''; lastSig = ''; return render(); }
+      if (d.act === 'back') { ui.verdict = false; lastSig = ''; return render(); }
+      if (d.vd) { verd.v = d.vd; if (d.vd === 'i') verd.pick = -1; lastSig = ''; return render(); }
+      if (d.pick !== undefined) { verd.pick = Number(d.pick); lastSig = ''; return render(); }
+      if (d.act === 'verdict' && isD && m.phase === 'play') {
+        var ac = aCase(m), r = alibiPts(ac, verd.v, verd.pick), sus = oppOf2(m, det), sc = Object.assign({}, m.score);
+        sc[det] = (sc[det] || 0) + r.d; sc[sus] = (sc[sus] || 0) + r.s; ui.verdict = false;
+        return alibiSend({ phase: 'reveal', vd: verd.v, pick: verd.v === 'g' ? verd.pick : -1, dp: r.d, sp: r.s, score: sc });
+      }
+      if (d.act === 'anext' && m.phase === 'reveal') { ui = {}; verd = { v: '', pick: -1 }; draft = ''; return alibiSend(m.round >= m.total ? { phase: 'done' } : { round: m.round + 1, phase: 'play', log: '', ans: '', vd: '', pick: -1 }); }
+      return;
+    }
+    if (stage === 'done') { if (d.act === 'next') { k++; ui = {}; last = null; stage = 'work'; t0 = Date.now(); msg = ''; lastSig = ''; render(); } return; }
+    if (d.cul !== undefined) ui.cul = Number(d.cul);
+    else if (d.ev !== undefined) { ui.ev = ui.ev || {}; var i = Number(d.ev); if (ui.ev[i]) delete ui.ev[i]; else if (Object.keys(ui.ev).length < 3) ui.ev[i] = 1; else msg = 'Pick at most 3 clues.'; if (Object.keys(ui.ev).length < 3 && msg === 'Pick at most 3 clues.') msg = ''; }
+    else if (d.mot !== undefined) ui.mot = Number(d.mot);
+    else if (d.met !== undefined) ui.met = Number(d.met);
+    else if (d.out !== undefined) { ui.out = ui.out || {}; var j = Number(d.out); if (ui.out[j]) delete ui.out[j]; else ui.out[j] = 1; }
+    else if (d.exp !== undefined) ui.exp = Number(d.exp);
+    else if (d.who !== undefined) ui.who = Number(d.who);
+    else if (d.why !== undefined) ui.why = Number(d.why);
+    else if (d.mv !== undefined) { var p = d.mv.split(',').map(Number), a2 = p[0], b2 = a2 + p[1]; if (b2 >= 0 && b2 < 6) { var tmp = ui.ord[a2]; ui.ord[a2] = ui.ord[b2]; ui.ord[b2] = tmp; } }
+    else if (d.act === 'submit') return submitCase(m);
+    lastSig = ''; render();
+  });
+  document.addEventListener('input', function (e) { if (e.target.id === 'inQ' || e.target.id === 'inA') draft = e.target.value; });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && (e.target.id === 'inQ' || e.target.id === 'inA')) { e.preventDefault(); var b = document.querySelector('[data-act=' + (e.target.id === 'inQ' ? 'ask' : 'answer') + ']'); if (b) b.click(); } });
+  S = Duo.session(GID, function (why) {
+    if (!S) return;
+    var typing = document.activeElement && /^in[QA]$/.test(document.activeElement.id);
+    if (typing && S.active() && S.M.mode === 'alibi' && S.M.phase === 'play') { var m = S.M, qs = lines(m.log).length, as = lines(m.ans).length; var need = (dId(m) === ME) ? qs <= as : qs > as; if (need) { bar(); return; } }
+    render();
+  });
+  render();
+})();
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

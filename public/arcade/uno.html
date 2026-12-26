@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>UNO</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+.table { display: flex; justify-content: center; align-items: center; gap: 22px; flex-wrap: wrap; }
+.uc { position: relative; width: 58px; height: 86px; border: 2px solid var(--line); border-radius: 12px; display: grid; place-items: center; font: 700 26px var(--head); color: #fff; box-shadow: var(--pop); flex: none; background: #444; user-select: none; }
+.uc.r { background: #ff5a5a; } .uc.y { background: #ffc93c; color: var(--ink); } .uc.g { background: #3fc27a; } .uc.b { background: #4d96ff; } .uc.w { background: #2d1b4e; }
+.uc small { position: absolute; top: 2px; left: 5px; font: 800 11px var(--ui); }
+.uc.big { width: 82px; height: 120px; font-size: 38px; }
+.uc.back { background: repeating-linear-gradient(45deg, #2d1b4e, #2d1b4e 6px, #ff5a5a 6px, #ff5a5a 12px); width: 40px; height: 58px; box-shadow: var(--lift); }
+.uc.wild { background: conic-gradient(#ff5a5a 0 25%, #4d96ff 0 50%, #3fc27a 0 75%, #ffc93c 0); }
+.hand { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; padding: 6px 0; }
+button.uc { cursor: pointer; transition: transform .1s; }
+button.uc:hover:not(:disabled) { transform: translateY(-6px); }
+button.uc:disabled { opacity: .38; cursor: default; box-shadow: none; }
+.opp { display: flex; gap: 4px; justify-content: center; flex-wrap: wrap; align-items: center; }
+.opp b { margin-left: 8px; font: 700 15px var(--head); }
+.colorbar { display: flex; gap: 10px; justify-content: center; }
+.cdot { width: 46px; height: 46px; border-radius: 50%; border: 2px solid var(--line); box-shadow: var(--pop); }
+.cdot.r { background: #ff5a5a; } .cdot.y { background: #ffc93c; } .cdot.g { background: #3fc27a; } .cdot.b { background: #4d96ff; }
+.curcol { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); vertical-align: -3px; }
+.curcol.r { background: #ff5a5a; } .curcol.y { background: #ffc93c; } .curcol.g { background: #3fc27a; } .curcol.b { background: #4d96ff; }
+.stack { text-align: center; font: 800 18px var(--head); color: #c2263a; }
+.log { text-align: center; color: var(--muted); font-weight: 800; min-height: 20px; }
+.btn.on { background: var(--sun); }
+.hand .uc { animation: ucin .28s ease-out backwards; } .hand .uc:nth-child(2) { animation-delay: .04s; } .hand .uc:nth-child(3) { animation-delay: .08s; } .hand .uc:nth-child(4) { animation-delay: .12s; }
+@keyframes ucin { from { transform: translateY(26px) rotate(-6deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .c, .c::after, .uc, .peg, .dice { animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>UNO</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script>
+(function () {
+  var $ = function (s) { return document.querySelector(s); };
+  var GID = 'uno', ME = Duo.pid;
+  var S, said = false, picking = null, awarded = {}, msg = '', lastSig = '';
+  var COL = { r: 'Red', y: 'Yellow', g: 'Green', b: 'Blue' };
+  $('#back').href = Duo.backLink();
+  function esc(t) { return Duo.esc(t); }
+  function pl(m) { return String(m.players).split(','); }
+  function oppOf(m, id) { return pl(m).filter(function (x) { return x !== id; })[0]; }
+  function nm(m, id) { return (m.names && m.names[id]) || 'Player'; }
+  function parse(s) { return s ? String(s).split(',') : []; }
+  function hand(m, id) { return parse(m.h && m.h[id]); }
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), x = a[i]; a[i] = a[j]; a[j] = x; } return a; }
+  function cc(c) { return c.charAt(0); } function cv(c) { return c.slice(1); }
+  function label(c) { var v = cv(c); return v === 'S' ? 'Skip' : v === 'R' ? 'Reverse' : v === 'D' ? '+2' : v === 'W' ? 'Wild' : v === 'F' ? '+4' : v; }
+  function face(c) { var v = cv(c); return v === 'S' ? '⊘' : v === 'R' ? '⇄' : v === 'D' ? '+2' : v === 'W' ? '★' : v === 'F' ? '+4' : v; }
+  function deck() {
+    var d = [], cs = ['r', 'y', 'g', 'b'], i, n;
+    cs.forEach(function (c) {
+      d.push(c + '0');
+      for (n = 1; n <= 9; n++) { d.push(c + n); d.push(c + n); }
+      ['S', 'R', 'D'].forEach(function (v) { d.push(c + v); d.push(c + v); });
+    });
+    for (i = 0; i < 4; i++) { d.push('wW'); d.push('wF'); }
+    return d;
+  }
+  /* Rules. Fan rules: any draw card (+2 or +4) can be stacked on a pending draw; the next player must stack or take the whole pile. */
+  function playable(c, m) {
+    if (m.drew) return c === m.drew && ok(c, m);
+    return ok(c, m);
+  }
+  function ok(c, m) {
+    var pend = Number(m.pend || 0), v = cv(c);
+    if (pend > 0) return v === 'D' || v === 'F';
+    return cc(c) === 'w' || cc(c) === m.col || v === cv(m.top);
+  }
+  function take(st, id, n) {
+    var hd = parse(st.h[id]), dk = parse(st.dk), dc = parse(st.dc), got = 0;
+    while (got < n) {
+      if (!dk.length) { if (!dc.length) break; dk = shuffle(dc); dc = []; }
+      hd.push(dk.shift()); got++;
+    }
+    st.h[id] = hd.join(','); st.dk = dk.join(','); st.dc = dc.join(',');
+    return got;
+  }
+  function copy(m) { return { h: Object.assign({}, m.h), dk: m.dk || '', dc: m.dc || '' }; }
+  function fields(st, extra) { var o = { h: st.h, dk: st.dk, dc: st.dc }; for (var k in extra) o[k] = extra[k]; return o; }
+  function newGame(a, b, names) {
+    var d = shuffle(deck()), st = { h: {}, dk: '', dc: '' }, top, i;
+    st.h[a] = d.splice(0, 7).join(','); st.h[b] = d.splice(0, 7).join(',');
+    for (i = 0; i < d.length; i++) if (cc(d[i]) !== 'w' && /^\d$/.test(cv(d[i]))) break;
+    top = d.splice(i, 1)[0];
+    return { id: Duo.uid(), players: a + ',' + b, names: names, phase: 'play', turn: a, top: top, col: cc(top), pend: 0, drew: '', un: '', winner: '', lg: 'Game on! First card: ' + COL[cc(top)] + ' ' + label(top), h: st.h, dk: d.join(','), dc: '' };
+  }
+  function doPlay(m, card, chosen) {
+    var st = copy(m), hd = hand(m, ME), v = cv(card), o = oppOf(m, ME), idx = hd.indexOf(card);
+    if (idx < 0) return null;
+    hd.splice(idx, 1); st.h[ME] = hd.join(',');
+    var dc = parse(st.dc); dc.push(m.top); st.dc = dc.join(',');
+    var pend = Number(m.pend || 0), turn = o, col = cc(card) === 'w' ? chosen : cc(card);
+    if (v === 'S' || v === 'R') turn = ME;
+    if (v === 'D') pend += 2; if (v === 'F') pend += 4;
+    var win = hd.length === 0;
+    var text = nm(m, ME) + ' played ' + (cc(card) === 'w' ? label(card) + ' (' + COL[col] + ')' : COL[cc(card)] + ' ' + label(card)) + (pend ? ' - stack is +' + pend : '') + (v === 'S' || v === 'R' ? ' - plays again' : '');
+    return fields(st, { top: card, col: col, pend: pend, turn: win ? ME : turn, drew: '', un: (hd.length === 1 && !said) ? ME : '', phase: win ? 'done' : 'play', winner: win ? ME : '', lg: text });
+  }
+  function doDraw(m) {
+    var st = copy(m), pend = Number(m.pend || 0), o = oppOf(m, ME);
+    if (pend > 0) { take(st, ME, pend); return fields(st, { pend: 0, turn: o, drew: '', un: '', lg: nm(m, ME) + ' took +' + pend }); }
+    if (m.drew) return null;
+    take(st, ME, 1);
+    var hd = parse(st.h[ME]), c = hd[hd.length - 1];
+    if (ok(c, m)) return fields(st, { drew: c, un: '', lg: nm(m, ME) + ' drew a card' });
+    return fields(st, { turn: o, drew: '', un: '', lg: nm(m, ME) + ' drew and passed' });
+  }
+  function doPass(m) { return { turn: oppOf(m, ME), drew: '', un: '', lg: nm(m, ME) + ' passed' }; }
+  function doCatch(m) { var st = copy(m), t = m.un; take(st, t, 2); return fields(st, { un: '', lg: nm(m, ME) + ' caught ' + nm(m, t) + ' - draws 2!' }); }
+  window.__unoRules = { ok: ok, deck: deck, newGame: newGame, doPlay: doPlay, doDraw: doDraw, take: take, setMe: function (id) { ME = id; } };
+
+  function cardHTML(c, dis, extra) {
+    var w = cc(c) === 'w';
+    return '<button class="uc ' + (w ? 'w wild' : cc(c)) + '" data-card="' + c + '" type="button"' + (dis ? ' disabled' : '') + ' aria-label="' + (w ? '' : COL[cc(c)] + ' ') + label(c) + '"><small>' + (w ? '' : face(c)) + '</small>' + face(c) + '</button>';
+  }
+  function bar() {
+    var m = S.M, act = S.active(), o = S.opp(), h = '';
+    function pill(id, name, sub, sc) { return '<div class="pill ' + Duo.colorOf(id) + '"><div class="av">' + esc((name || '?').charAt(0).toUpperCase()) + '</div><div style="min-width:0"><b>' + esc(name) + '</b><small>' + sub + '</small></div></div>'; }
+    h += pill(ME, Duo.cfg.name + ' (you)', act ? hand(m, ME).length + ' cards' : 'ready');
+    if (act) { var oi = oppOf(m, ME); h += pill(oi, nm(m, oi), hand(m, oi).length + ' cards'); }
+    else if (o) h += pill(o.id, o.name, 'here now');
+    else h += '<div class="pill off"><div class="av">?</div><div><b>Waiting</b><small>open the game on their PC</small></div></div>';
+    $('#bar').innerHTML = h;
+    var net = $('#net'); net.className = 'net ' + (S.err ? 'bad' : 'on'); net.lastChild.textContent = S.err ? 'reconnecting' : 'online';
+  }
+  function render() {
+    bar();
+    var st = $('#stage'), m = S.M;
+    if (!Duo.connected()) { st.innerHTML = '<div class="panel"><h2>Not connected</h2><p>Open the lobby and enter your database link and room code first.</p><a class="btn" href="' + esc(Duo.backLink()) + '">Open lobby</a></div>'; return; }
+    if (!S.active()) {
+      var o = S.opp(); lastSig = '';
+      st.innerHTML = '<div class="panel"><h2>UNO</h2><p>Match the top card by color or number, or play a Wild. Skip and Reverse give you another turn (two players). <b>Draw cards stack:</b> a +2 or +4 can be answered with any +2 or +4, and the pile grows until someone cannot stack and takes it all. Wild cards let you pick the color. Press UNO! before playing your second-to-last card, or the other player can catch you and you draw 2. First to empty their hand wins.</p><div class="row"><button class="btn" data-act="start" type="button"' + (o ? '' : ' disabled') + '>' + (o ? 'Start with ' + esc(o.name) : 'Waiting for the other player') + '</button>' + (S.joinable() ? '<button class="btn mint" data-act="join" type="button">Join running match</button>' : '') + '</div></div>'; return;
+    }
+    var oi = oppOf(m, ME), mine = hand(m, ME), mt = m.turn === ME, pend = Number(m.pend || 0);
+    var sig = [m.id, m.phase, m.turn, m.top, m.col, pend, m.drew, m.un, m.dk, m.h && m.h[ME], m.h && m.h[oi], said, picking, msg, m.lg].join('|');
+    if (sig === lastSig) return; lastSig = sig;
+    if (m.phase === 'done') {
+      var won = m.winner === ME;
+      if (won && !awarded[m.id]) { awarded[m.id] = true; Duo.award('uno_' + m.id, 'uno').catch(function () { awarded[m.id] = false; }); }
+      st.innerHTML = '<div class="panel"><h2>Game over</h2><div class="banner ' + (won ? 'win' : 'lose') + '">' + (won ? 'UNO! You win!' : esc(nm(m, m.winner)) + ' wins this one.') + '</div><div class="log">' + esc(m.lg) + '</div><div class="row" style="justify-content:center"><button class="btn" data-act="start" type="button"' + (S.opp() ? '' : ' disabled') + '>Play again</button><button class="btn alt" data-act="leave" type="button">Close</button></div></div>'; return;
+    }
+    var h = '<div class="panel"><div class="opp">';
+    for (var i = 0, n = hand(m, oi).length; i < Math.min(n, 14); i++) h += '<div class="uc back"></div>';
+    h += '<b>' + esc(nm(m, oi)) + ': ' + n + '</b></div>';
+    h += '<div class="table"><div style="text-align:center"><div class="uc back" style="width:58px;height:86px"></div><small class="muted">Deck ' + parse(m.dk).length + '</small></div><div style="text-align:center">' + cardHTML(m.top, true).replace('class="uc ', 'class="uc big ') + '<div><span class="curcol ' + m.col + '"></span> ' + COL[m.col] + '</div></div></div>';
+    if (pend > 0) h += '<div class="stack">Stack: +' + pend + (mt ? ' - stack a +2 or +4, or take it' : '') + '</div>';
+    h += '<div class="log">' + esc(m.lg || '') + '</div>';
+    if (picking) h += '<p style="text-align:center;font-weight:800">Pick a color</p><div class="colorbar">' + ['r', 'y', 'g', 'b'].map(function (c) { return '<button class="cdot ' + c + '" data-col="' + c + '" type="button" aria-label="' + COL[c] + '"></button>'; }).join('') + '</div><div class="row" style="justify-content:center"><button class="btn alt sm" data-act="cancelpick" type="button">Cancel</button></div>';
+    else if (mt) {
+      var canAct = '';
+      h += '<p style="text-align:center;font-weight:800;margin:4px">' + (m.drew ? 'Play the card you drew, or pass.' : 'Your turn') + '</p>';
+      h += '<div class="row" style="justify-content:center">';
+      if (pend > 0) h += '<button class="btn" data-act="draw" type="button">Take +' + pend + '</button>';
+      else if (m.drew) h += '<button class="btn alt" data-act="pass" type="button">Pass</button>';
+      else h += '<button class="btn alt" data-act="draw" type="button">Draw a card</button>';
+      if (mine.length === 2 && !m.drew) h += '<button class="btn' + (said ? ' on' : ' sun') + '" data-act="uno" type="button" aria-pressed="' + said + '">' + (said ? 'UNO! said' : 'UNO!') + '</button>';
+      if (m.un && m.un !== ME) h += '<button class="btn" data-act="catch" type="button">Catch ' + esc(nm(m, m.un)) + '! (no UNO)</button>';
+      h += '</div>';
+    } else h += '<p class="muted" style="text-align:center">Waiting for ' + esc(nm(m, oi)) + '...</p>';
+    var sorted = mine.slice().sort(function (a, b) { var o = 'rygbw'; return o.indexOf(cc(a)) - o.indexOf(cc(b)) || (cv(a) < cv(b) ? -1 : 1); });
+    h += '<div class="hand">' + sorted.map(function (c) { return cardHTML(c, !mt || !!picking || !playable(c, m)); }).join('') + '</div><p class="msg bad" style="text-align:center">' + esc(msg) + '</p>';
+    h += '<div class="row" style="justify-content:center"><button class="btn alt sm" data-act="leave" type="button">Leave match</button></div></div>';
+    st.innerHTML = h;
+  }
+  function send(p) { if (!p) return; msg = ''; lastSig = ''; S.patch(p).catch(function () { msg = 'Could not send. Try again.'; lastSig = ''; render(); }); }
+  function startMatch() {
+    var o = S.opp(); if (!o) return; var names = {}; names[ME] = Duo.cfg.name; names[o.id] = o.name; said = false; picking = null; lastSig = '';
+    S.start(newGame(ME, o.id, names)).catch(function () { alert('Could not start. Check the connection.'); });
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-act],[data-card],[data-col]'); if (!t || !S.active()) { if (t && t.dataset.act === 'start') startMatch(); else if (t && t.dataset.act === 'join') { lastSig = ''; S.join(); } return; }
+    var m = S.M, a = t.dataset.act;
+    if (t.dataset.card) {
+      if (m.turn !== ME || m.phase !== 'play') return; var c = t.dataset.card; if (!playable(c, m)) return;
+      if (cc(c) === 'w') { picking = c; lastSig = ''; return render(); }
+      var p = doPlay(m, c); said = false; send(p); return;
+    }
+    if (t.dataset.col) { var c2 = picking; picking = null; if (!c2 || m.turn !== ME) return render(); var p2 = doPlay(m, c2, t.dataset.col); said = false; send(p2); return; }
+    if (a === 'start') startMatch(); else if (a === 'leave') { lastSig = ''; S.leave(); }
+    else if (a === 'cancelpick') { picking = null; lastSig = ''; render(); }
+    else if (a === 'uno') { said = !said; lastSig = ''; render(); }
+    else if (m.turn === ME && m.phase === 'play') {
+      if (a === 'draw') send(doDraw(m)); else if (a === 'pass' && m.drew) send(doPass(m)); else if (a === 'catch' && m.un && m.un !== ME) send(doCatch(m));
+    }
+  });
+  S = Duo.session(GID, function () { if (!S) return; render(); });
+  render();
+})();
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

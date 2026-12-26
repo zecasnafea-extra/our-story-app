@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Codebreaker</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+.peg { width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font: 700 16px var(--head); box-shadow: var(--lift); flex: none; }
+.peg.r { background: #ff6b6b; } .peg.o { background: #ff9f45; } .peg.y { background: #ffc93c; } .peg.g { background: #5fd68a; } .peg.b { background: #4d96ff; color: #fff; } .peg.p { background: #b583ff; }
+.peg.empty { background: #fff; border-style: dashed; border-color: var(--lav); box-shadow: none; color: transparent; }
+.peg.sm { width: 34px; height: 34px; font-size: 13px; box-shadow: var(--lift); }
+.slots { display: flex; justify-content: center; gap: 10px; }
+.slots button { border-radius: 50%; }
+.pal { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.pal button { transition: transform .08s; }
+.pal button:active { transform: translateY(3px); }
+.board { display: grid; gap: 8px; }
+.brow { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 2px solid var(--line); border-radius: 16px; background: var(--cream); }
+.brow .n { font: 700 14px var(--head); color: var(--muted); width: 18px; }
+.brow .pegs { display: flex; gap: 6px; }
+.fb { margin-left: auto; display: grid; grid-template-columns: repeat(2, 14px); gap: 4px; }
+.fb i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); background: #fff; }
+.fb i.k { background: var(--ink); } .fb i.w { background: #fff; } .fb i.z { opacity: .18; }
+.leg { display: flex; justify-content: center; gap: 14px; font-weight: 800; font-size: 13px; color: var(--muted); }
+.leg i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line); vertical-align: -1px; margin-right: 4px; }
+.leg i.k { background: var(--ink); }
+.secret { display: flex; justify-content: center; gap: 8px; }
+@media (max-width: 420px) { .peg { width: 38px; height: 38px; } .peg.sm { width: 30px; height: 30px; } }
+.peg:not(.empty) { animation: ppop .25s cubic-bezier(.3,1.6,.5,1); }
+@keyframes ppop { from { transform: scale(.5); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .c, .c::after, .uc, .peg, .dice { animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Codebreaker</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script>
+(function () {
+  var $ = function (s) { return document.querySelector(s); };
+  var GID = 'codebreaker', ME = Duo.pid, MAXG = 8, LEN = 4, COLORS = 'roygbp', NAMES = { r: 'Red', o: 'Orange', y: 'Yellow', g: 'Green', b: 'Blue', p: 'Purple' };
+  var S, awarded = {}, total = 2, cur = [], msg = '';
+  $('#back').href = Duo.backLink();
+  function esc(t) { return Duo.esc(t); }
+  function toast(t) { var e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { e.hidden = true; }, 1800); }
+  function pl(m) { return String(m.players).split(','); }
+  function maker(m) { return pl(m)[(m.round - 1) % 2]; }
+  function breaker(m) { return pl(m)[m.round % 2]; }
+  function nm(m, id) { return (m.names && m.names[id]) || 'Player'; }
+  function gl(m) { return m.guesses ? String(m.guesses).split(',') : []; }
+  function fb(code, g) {
+    var b = 0, cc = {}, gc = {}, w = 0, i;
+    for (i = 0; i < LEN; i++) { if (code[i] === g[i]) b++; else { cc[code[i]] = (cc[code[i]] || 0) + 1; gc[g[i]] = (gc[g[i]] || 0) + 1; } }
+    Object.keys(gc).forEach(function (c) { w += Math.min(gc[c], cc[c] || 0); });
+    return { b: b, w: w };
+  }
+  function pegHTML(c, cls) { return c ? '<span class="peg ' + c + ' ' + (cls || '') + '" title="' + NAMES[c] + '">' + c.toUpperCase() + '</span>' : '<span class="peg empty ' + (cls || '') + '">.</span>'; }
+  function fbHTML(f) {
+    var h = '<div class="fb" aria-label="' + f.b + ' right place, ' + f.w + ' wrong place">';
+    for (var i = 0; i < LEN; i++) h += '<i class="' + (i < f.b ? 'k' : i < f.b + f.w ? 'w' : 'z') + '"></i>';
+    return h + '</div>';
+  }
+
+  /* ---------- builder (secret code or guess) ---------- */
+  function builderHTML(btn) {
+    var h = '<div class="slots">';
+    for (var i = 0; i < LEN; i++) h += '<button type="button" data-slot="' + i + '" aria-label="Slot ' + (i + 1) + '">' + pegHTML(cur[i]) + '</button>';
+    h += '</div><div class="pal">' + COLORS.split('').map(function (c) { return '<button type="button" data-c="' + c + '" aria-label="' + NAMES[c] + '">' + pegHTML(c) + '</button>'; }).join('') + '</div>';
+    h += '<div class="row" style="justify-content:center"><button class="btn alt sm" data-act="undo" type="button">Undo</button><button class="btn alt sm" data-act="clear" type="button">Clear</button>' + btn + '</div>';
+    return h;
+  }
+  function addColor(c) { if (cur.length < LEN) { cur.push(c); render(); } }
+
+  /* ---------- screens ---------- */
+  function bar() {
+    var m = S.M, act = S.active(), o = S.opp(), h = '';
+    function pill(id, name, sub, sc) { return '<div class="pill ' + Duo.colorOf(id) + '"><div class="av">' + esc((name || '?').charAt(0).toUpperCase()) + '</div><div style="min-width:0"><b>' + esc(name) + '</b><small>' + sub + '</small></div>' + (sc == null ? '' : '<div class="sc">' + sc + '</div>') + '</div>'; }
+    var role = function (id) { return m.phase === 'done' ? 'match over' : (maker(m) === id ? 'made the code' : 'cracking'); };
+    h += pill(ME, Duo.cfg.name + ' (you)', act ? role(ME) : 'ready', act ? (m.score[ME] || 0) : null);
+    if (act) { var oi = pl(m).filter(function (x) { return x !== ME; })[0]; h += pill(oi, nm(m, oi), role(oi), m.score[oi] || 0); }
+    else if (o) h += pill(o.id, o.name, 'here now', null);
+    else h += '<div class="pill off"><div class="av">?</div><div><b>Waiting</b><small>open the game on their PC</small></div></div>';
+    $('#bar').innerHTML = h;
+    var net = $('#net'); net.className = 'net ' + (S.err ? 'bad' : 'on'); net.lastChild.textContent = S.err ? 'reconnecting' : 'online';
+  }
+  function leaveHTML() { return '<div class="row" style="justify-content:center"><button class="btn alt sm" data-act="leave" type="button">Leave match</button></div>'; }
+  function render() {
+    bar();
+    var st = $('#stage');
+    if (!Duo.connected()) { st.innerHTML = '<div class="panel"><h2>Not connected</h2><p>Open the lobby and enter your database link and room code first.</p><a class="btn" href="' + esc(Duo.backLink()) + '">Open lobby</a></div>'; return; }
+    if (!S.active()) { st.innerHTML = startHTML(); return; }
+    var m = S.M;
+    if (m.phase === 'set') st.innerHTML = maker(m) === ME ? setHTML(m) : '<div class="panel"><h2>Round ' + m.round + ' of ' + m.total + '</h2><p>' + esc(nm(m, maker(m))) + ' is building a secret code. Get ready to crack it!</p></div>' + leaveHTML();
+    else if (m.phase === 'done') st.innerHTML = doneHTML(m);
+    else st.innerHTML = playHTML(m, m.phase === 'reveal');
+  }
+  function startHTML() {
+    var o = S.opp();
+    return '<div class="panel"><h2>Codebreaker</h2><p>One of you builds a secret code of 4 colors (colors can repeat). The other has ' + MAXG + ' guesses to crack it. After each guess you get clues: a <b>dark dot</b> means a right color in the right place, a <b>white dot</b> means a right color in the wrong place. Roles swap each round. Cracking the code scores a point for the breaker, otherwise the code-maker scores. Most points wins, and equal points go to whoever used fewer guesses.</p>' +
+      '<div><b style="font-size:14px">Rounds (each player makes the code equally)</b><div class="seg" style="margin-top:6px">' + [2, 4, 6].map(function (n) { return '<button type="button" data-total="' + n + '" aria-pressed="' + (total === n) + '">' + n + '</button>'; }).join('') + '</div></div>' +
+      '<div class="row"><button class="btn" data-act="start" type="button"' + (o ? '' : ' disabled') + '>' + (o ? 'Start with ' + esc(o.name) : 'Waiting for the other player') + '</button>' + (S.joinable() ? '<button class="btn mint" data-act="join" type="button">Join running match</button>' : '') + '</div></div>';
+  }
+  function setHTML(m) {
+    return '<div class="panel"><h2>Round ' + m.round + ' of ' + m.total + ': build your code</h2><p>Pick 4 colors for ' + esc(nm(m, breaker(m))) + ' to crack. Repeats are allowed.</p>' + builderHTML('<button class="btn alt sm" data-act="random" type="button">Random</button><button class="btn" data-act="lock" type="button">Lock it in</button>') + '<p class="msg bad">' + esc(msg) + '</p></div>' + leaveHTML();
+  }
+  function playHTML(m, over) {
+    var g = gl(m), isBreaker = breaker(m) === ME, h = '<div class="panel"><div class="muted" style="text-align:center">Round ' + m.round + ' of ' + m.total + ' &middot; guess ' + Math.min(g.length + (over ? 0 : 1), MAXG) + ' of ' + MAXG + '</div>';
+    if (over || !isBreaker) h += '<div class="secret">' + String(m.code).split('').map(function (c) { return pegHTML(c, over ? '' : ''); }).join('') + '</div><div class="muted" style="text-align:center">' + (over ? 'The secret code' : 'Your secret code') + '</div>';
+    h += '<div class="board">';
+    for (var i = 0; i < MAXG; i++) {
+      var gg = g[i];
+      h += '<div class="brow"><span class="n">' + (i + 1) + '</span><div class="pegs">' + (gg ? gg.split('').map(function (c) { return pegHTML(c, 'sm'); }).join('') : [0, 1, 2, 3].map(function () { return pegHTML('', 'sm'); }).join('')) + '</div>' + (gg ? fbHTML(fb(m.code, gg)) : '') + '</div>';
+    }
+    h += '</div><div class="leg"><span><i class="k"></i>right color, right place</span><span><i></i>right color, wrong place</span></div>';
+    if (over) {
+      var solved = m.result === 'cracked', win = solved ? breaker(m) : maker(m);
+      h += '<div class="banner ' + (win === ME ? 'win' : 'lose') + '">' + (solved ? (isBreaker ? 'You cracked it in ' + g.length + '!' : esc(nm(m, breaker(m))) + ' cracked it in ' + g.length + '.') : (isBreaker ? 'Out of guesses. The code held!' : 'Your code held!')) + '<br><small>Point to ' + (win === ME ? 'you' : esc(nm(m, win))) + '</small></div><div class="row" style="justify-content:center"><button class="btn" data-act="next" type="button">' + (m.round < m.total ? 'Next round' : 'See results') + '</button></div>';
+    } else if (isBreaker) {
+      h += builderHTML('<button class="btn" data-act="guess" type="button">Guess</button>') + '<p class="msg bad">' + esc(msg) + '</p>';
+    } else h += '<p class="muted" style="text-align:center">' + esc(nm(m, breaker(m))) + ' is cracking your code...</p>';
+    return h + '</div>' + (over ? '' : leaveHTML());
+  }
+  function results(m) {
+    var ids = pl(m), a = ids[0], b = ids[1], sa = m.score[a] || 0, sb = m.score[b] || 0, ua = (m.used || {})[a] || 0, ub = (m.used || {})[b] || 0, w = null;
+    if (sa !== sb) w = sa > sb ? a : b; else if (ua !== ub) w = ua < ub ? a : b;
+    return { a: a, b: b, sa: sa, sb: sb, ua: ua, ub: ub, w: w };
+  }
+  function doneHTML(m) {
+    var r = results(m), cls = r.w === null ? 'tie' : (r.w === ME ? 'win' : 'lose');
+    var t = r.w === null ? 'It is a tie!' : (r.w === ME ? 'You win the match!' : esc(nm(m, r.w)) + ' wins the match.');
+    if (r.w === ME && !awarded[m.id]) { awarded[m.id] = true; Duo.award('codebreaker_' + m.id, 'codebreaker').catch(function () { awarded[m.id] = false; }); }
+    var tb = (r.sa === r.sb && r.w !== null) ? '<br><small>Same points, so fewer guesses decided it (' + r.ua + ' vs ' + r.ub + ')</small>' : '';
+    return '<div class="panel"><h2>Match over</h2><div class="banner ' + cls + '">' + t + tb + '</div><div class="big">' + esc(nm(m, r.a)) + ' ' + r.sa + ' &ndash; ' + r.sb + ' ' + esc(nm(m, r.b)) + '</div><div class="row" style="justify-content:center"><button class="btn" data-act="start" type="button"' + (S.opp() ? '' : ' disabled') + '>Play again</button><button class="btn alt" data-act="leave" type="button">Close</button></div></div>';
+  }
+
+  /* ---------- actions ---------- */
+  function startMatch() {
+    var o = S.opp(); if (!o) return;
+    var names = {}, score = {}, used = {}; names[ME] = Duo.cfg.name; names[o.id] = o.name; score[ME] = 0; score[o.id] = 0; used[ME] = 0; used[o.id] = 0;
+    cur = []; msg = '';
+    S.start({ id: Duo.uid(), players: ME + ',' + o.id, total: total, round: 1, phase: 'set', code: '', guesses: '', result: '', names: names, score: score, used: used }).catch(function () { toast('Could not start. Check the connection.'); });
+  }
+  function lock() {
+    if (cur.length < LEN) { msg = 'Pick all 4 colors.'; return render(); }
+    var code = cur.join(''); cur = []; msg = '';
+    S.patch({ code: code, guesses: '', result: '', phase: 'guess' });
+  }
+  function guess() {
+    var m = S.M; if (!S.active() || m.phase !== 'guess' || breaker(m) !== ME) return;
+    if (cur.length < LEN) { msg = 'Pick all 4 colors.'; return render(); }
+    var g = cur.join(''); cur = []; msg = '';
+    var list = gl(m).concat([g]), cracked = g === m.code, out = list.length >= MAXG;
+    if (!cracked && !out) { S.patch({ guesses: list.join(',') }); return; }
+    var score = Object.assign({}, m.score), used = Object.assign({}, m.used), win = cracked ? ME : maker(m);
+    score[win] = (score[win] || 0) + 1; used[ME] = (used[ME] || 0) + list.length;
+    S.patch({ guesses: list.join(','), result: cracked ? 'cracked' : 'held', score: score, used: used, phase: m.round >= m.total ? 'done' : 'reveal' });
+  }
+  function next() { var m = S.M; if (m.phase !== 'reveal') return; cur = []; msg = ''; S.patch({ round: m.round + 1, phase: 'set', code: '', guesses: '', result: '' }); }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-act],[data-c],[data-slot],[data-total]'); if (!t) return;
+    if (t.dataset.c) return addColor(t.dataset.c);
+    if (t.dataset.slot !== undefined) { cur.splice(Number(t.dataset.slot), 1); return render(); }
+    if (t.dataset.total) { total = Number(t.dataset.total); return render(); }
+    var a = t.dataset.act;
+    if (a === 'start') startMatch(); else if (a === 'join') S.join(); else if (a === 'leave') S.leave();
+    else if (a === 'undo') { cur.pop(); render(); } else if (a === 'clear') { cur = []; render(); }
+    else if (a === 'random') { cur = []; for (var i = 0; i < LEN; i++) cur.push(COLORS[Math.floor(Math.random() * COLORS.length)]); render(); }
+    else if (a === 'lock') lock(); else if (a === 'guess') guess(); else if (a === 'next') next();
+  });
+  S = Duo.session(GID, function () { if (!S) return; render(); });
+  render();
+})();
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

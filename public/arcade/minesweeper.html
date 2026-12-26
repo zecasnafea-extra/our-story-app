@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Minesweeper Duel</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+.cnt { text-align: center; font: 800 14px var(--ui); color: var(--muted); }
+.mg { display: grid; gap: 2px; max-width: 460px; margin: 10px auto; width: 100%; background: var(--ink); border: 3px solid var(--ink); border-radius: 10px; padding: 2px; box-shadow: var(--pop); user-select: none; }
+.mc { aspect-ratio: 1; border: 0; padding: 0; border-radius: 4px; background: #cbbfe6; font: 800 clamp(11px, 3.4vw, 17px) var(--head); display: grid; place-items: center; cursor: pointer; color: var(--ink); }
+.mc:hover:not(.o):not(:disabled) { background: #d9cff0; }
+.mc.o { background: #fff8e6; cursor: default; } .mc.x { background: #ff8a78; } .mc.f { background: #ffd36b; }
+.mc .emo { width: 70%; height: 70%; }
+.n1 { color: #2c6fd6; } .n2 { color: #2f8f5b; } .n3 { color: #d9573b; } .n4 { color: #6b3fb0; } .n5 { color: #a1301f; } .n6, .n7, .n8 { color: #0e7c86; }
+.mc.new { animation: mpop .25s ease-out; } @keyframes mpop { from { transform: scale(.7); } to { transform: none; } }
+.sc { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin: 6px 0; }
+.sc span { border: 2px solid var(--ink); border-radius: 999px; background: var(--card); padding: 4px 14px; font: 800 14px var(--ui); }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Minesweeper Duel</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script src="arc.js"></script>
+<script>
+(function () {
+  var SZ = { s: [9, 9, 10], m: [12, 12, 24], l: [16, 16, 40] }, HIT = 5;
+  function nb(W, H, i) { var r = Math.floor(i / W), c = i % W, o = []; for (var dr = -1; dr <= 1; dr++) for (var dc = -1; dc <= 1; dc++) { if (!dr && !dc) continue; var rr = r + dr, cc = c + dc; if (rr >= 0 && rr < H && cc >= 0 && cc < W) o.push(rr * W + cc); } return o; }
+  function mines(m, X) {
+    var z = SZ[m.size], W = z[0], H = z[1], K = z[2], start = Math.floor(H / 2) * W + Math.floor(W / 2), ban = {}; ban[start] = 1; nb(W, H, start).forEach(function (q) { ban[q] = 1; });
+    var idx = []; for (var i = 0; i < W * H; i++) if (!ban[i]) idx.push(i); idx = X.shuffle(idx, X.rng(X.hash(m.id))).slice(0, K); var set = {}; idx.forEach(function (q) { set[q] = 1; });
+    var cnt = []; for (i = 0; i < W * H; i++) { var n = 0; nb(W, H, i).forEach(function (q) { if (set[q]) n++; }); cnt.push(n); }
+    return { W: W, H: H, K: K, set: set, cnt: cnt, start: start };
+  }
+  function play(m, X, id) {
+    var B = mines(m, X), open = {}, flag = {}, hit = {}, safe = B.W * B.H - B.K, last = -1;
+    function flood(i) { var st = [i]; while (st.length) { var q = st.pop(); if (open[q] || B.set[q] || flag[q]) continue; open[q] = 1; if (B.cnt[q] === 0) nb(B.W, B.H, q).forEach(function (z) { st.push(z); }); } }
+    flood(B.start);
+    var log = (m.ac && m.ac[id]) ? String(m.ac[id]).split(',') : [];
+    log.forEach(function (t) { var i = Number(t.slice(1)); if (t[0] === 'f') { if (!open[i] && !hit[i]) { if (flag[i]) delete flag[i]; else flag[i] = 1; } } else if (!open[i] && !hit[i] && !flag[i]) { last = i; if (B.set[i]) hit[i] = 1; else flood(i); } });
+    var nOpen = Object.keys(open).length, nHit = Object.keys(hit).length, done = !!(m.dn && m.dn[id]);
+    return { B: B, open: open, flag: flag, hit: hit, nOpen: nOpen, nHit: nHit, score: nOpen - HIT * nHit, cleared: nOpen >= safe, done: done, last: last, log: log };
+  }
+  var flagMode = false;
+  window.__ms = { mines: mines, play: play };
+  Arc.run({
+    gid: 'mines', title: 'Minesweeper Duel',
+    intro: 'You both get the <b>same board</b> and race on your own copy. Tap to open a cell, the number counts the mines around it. Switch to flag mode to mark a mine. Each safe cell is worth 1 point, and <b>every mine you hit costs ' + HIT + ' points</b>. The match ends when someone clears every safe cell, or when you both press Done. Higher score wins.',
+    settings: [{ key: 'size', label: 'Board', opts: [['s', 'Small 9x9'], ['m', 'Medium 12x12'], ['l', 'Large 16x16']], def: 's' }],
+    start: function (s) { return { size: s.size }; },
+    label: function (m, id, X) { var p = play(m, X, id); return p.cleared ? 'cleared!' : p.done ? 'done' : p.score + ' pts'; },
+    onNew: function () { flagMode = false; },
+    view: function (m, X) {
+      var P = X.pl(m), me = X.ME, oi = X.oppOf(m), a = play(m, X, me), b = play(m, X, oi), over = a.cleared || b.cleared || (a.done && b.done), h = '';
+      var W = a.B.W; h += '<div class="sc"><span>You: ' + a.score + ' pts</span><span>' + X.esc(X.nm(m, oi)) + ': ' + b.score + ' pts' + (b.cleared ? ' (cleared)' : b.done ? ' (done)' : '') + '</span><span>Mines: ' + a.B.K + '</span></div>';
+      var frozen = over || a.done || a.cleared;
+      h += '<div class="mg" style="grid-template-columns:repeat(' + W + ',1fr)">';
+      for (var i = 0; i < W * a.B.H; i++) {
+        var o = a.open[i], f = a.flag[i], x = a.hit[i], cls = 'mc' + (o ? ' o' : '') + (x ? ' x' : '') + (f ? ' f' : '') + (i === a.last ? ' new' : ''), c = '';
+        if (x) c = '\uD83D\uDCA3'; else if (f) c = '\uD83D\uDEA9'; else if (o && a.B.cnt[i]) c = '<span class="n' + a.B.cnt[i] + '">' + a.B.cnt[i] + '</span>';
+        h += '<button class="' + cls + '" type="button"' + (!o && !x && !frozen ? ' data-act="cell" data-i="' + i + '"' : ' disabled') + ' aria-label="Cell ' + (i + 1) + '">' + c + '</button>';
+      }
+      h += '</div>';
+      if (!over) h += '<div class="row" style="justify-content:center"><button class="btn' + (flagMode ? ' sun' : ' alt') + '" data-act="mode" type="button"' + (frozen ? ' disabled' : '') + '>' + (flagMode ? 'Flag mode: on' : 'Flag mode: off') + '</button><button class="btn alt" data-act="done" type="button"' + (frozen ? ' disabled' : '') + '>I am done</button></div>' + (frozen ? '<p class="cnt">' + (a.cleared ? 'You cleared the board!' : 'Waiting for ' + X.esc(X.nm(m, oi)) + '...') + '</p>' : '');
+      if (over) h += X.finish(m, a.score, b.score, 'Final score ' + a.score + ' to ' + b.score + '.');
+      return { sig: [a.log.join(''), flagMode, a.done, b.score, b.cleared, b.done, over].join('|'), html: h, noLeave: over };
+    },
+    click: function (a, t, m, X) {
+      var p = play(m, X, X.ME); if (p.cleared || p.done) return;
+      if (a === 'mode') { flagMode = !flagMode; return X.rerender(); }
+      if (a === 'done') return X.set(['dn', X.ME], 1);
+      if (a === 'cell') { var i = Number(t.dataset.i), tok = (flagMode ? 'f' : 'r') + i; if (!flagMode && p.flag[i]) return; var log = p.log.slice(); log.push(tok); X.set(['ac', X.ME], log.join(',')); }
+    }
+  });
+})();
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

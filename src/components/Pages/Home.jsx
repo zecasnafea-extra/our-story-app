@@ -9,7 +9,7 @@ import { Empty, Hearts, attempt } from '../ui';
 import { WatchForm, WatchRow } from './Watch';
 import { Countdown, MomentForm, useUpcoming } from './Journey';
 import { WishForm } from './Wishes';
-import { headline, useCycle } from './Cycle';
+import { Wheel, headline, useCycle } from './Cycle';
 
 const QUICK = [['memory', 'Memory'], ['wish', 'Wish'], ['watch', 'Watch']];
 
@@ -65,6 +65,10 @@ const Home = ({ go }) => {
   const lately = [...moments.filter((m) => m.date && m.date <= today()), ...finished.map((d) => ({ id: d.id, title: d.title, date: d.doneDate }))]
     .sort((a, b) => b.date.localeCompare(a.date)).slice(0, 2);
 
+  // Anything from this same day in an earlier year.
+  const onThisDay = [...moments, ...finished.map((d) => ({ id: d.id, title: d.title, date: d.doneDate }))]
+    .filter((m) => m.date && m.date.slice(5) === today().slice(5) && m.date.slice(0, 4) < today().slice(0, 4));
+
   return (
     <>
       <section className="ticket flex items-center justify-between gap-3 px-6 py-3">
@@ -83,6 +87,13 @@ const Home = ({ go }) => {
           </button>
         ))}
       </div>
+
+      {onThisDay.map((m) => (
+        <button type="button" key={m.id} className="index w-full text-left p-3 mt-4 !bg-blush" onClick={() => go('journey')}>
+          <span className="hand block">{Number(today().slice(0, 4)) - Number(m.date.slice(0, 4)) === 1 ? 'A year ago today' : `On this day in ${m.date.slice(0, 4)}`}</span>
+          <span className="title">{m.title}</span>
+        </button>
+      ))}
 
       <h2 className="label">On the sofa right now</h2>
       <div className="grid gap-3">
@@ -116,8 +127,15 @@ const Home = ({ go }) => {
 
       <Notes />
 
-      <div className="flex justify-between mt-3">
-        <button type="button" className="text-link" onClick={() => go('cycle')} title={headline(cycle.summary)}>Cycle tracker</button>
+      <button type="button" className="index w-full flex items-center gap-3 p-3 mt-5 text-left" onClick={() => go('cycle')}>
+        <span className="shrink-0 w-16"><Wheel summary={cycle.summary} size={64} /></span>
+        <span className="min-w-0">
+          <span className="title block">Cycle</span>
+          <span className="meta block">{headline(cycle.summary)}</span>
+        </span>
+      </button>
+
+      <div className="flex justify-end mt-2">
         <button type="button" className="text-link" onClick={() => logout()}>Log out</button>
       </div>
       {editing !== undefined && <WatchForm item={editing} onClose={() => setEditing(undefined)} />}

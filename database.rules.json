@@ -1,0 +1,12 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "ourstory": {
+        ".read": "auth != null && (auth.uid === 'PASTE_ZEYAD_UID' || auth.uid === 'PASTE_RANIA_UID')",
+        ".write": "auth != null && (auth.uid === 'PASTE_ZEYAD_UID' || auth.uid === 'PASTE_RANIA_UID')"
+      }
+    }
+  }
+}

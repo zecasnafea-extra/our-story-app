@@ -3,7 +3,7 @@ import { Search } from 'lucide-react';
 import { useFirestore } from '../../hooks/useFirestore';
 import { notify } from '../../lib/notify';
 import { nice, today } from '../../lib/dates';
-import { AddButton, Chips, Empty, Field, FormSheet, HeaderActions, Hearts, Sheet, attempt } from '../ui';
+import { AddButton, Chips, Empty, Field, FormSheet, HeaderActions, Hearts, Sheet, attempt, celebrate, toast } from '../ui';
 
 export const TYPES = {
   movie: { label: 'Movie', spine: 'bg-rose', pill: '!text-[#8A6510] !border-[#8A6510]' },
@@ -56,7 +56,13 @@ export const WatchRow = ({ item, onOpen, onUpdate, compact }) => {
   const type = TYPES[item.type] || TYPES.movie;
   const counted = item.type === 'series' || item.type === 'game';
   const unit = item.type === 'series' ? 'episode' : 'hour';
-  const update = (data) => attempt(() => onUpdate(item.id, data));
+  // Every quick tap can be taken back.
+  const update = async (data) => {
+    const before = Object.fromEntries(Object.keys(data).map((k) => [k, item[k] ?? (k === 'finishedOn' ? null : 0)]));
+    if (!(await attempt(() => onUpdate(item.id, data)))) return;
+    if (data.status === 'done' && item.status !== 'done') celebrate();
+    toast(`${item.title} updated`, () => onUpdate(item.id, before));
+  };
   const finish = () => update(statusFields('done', item));
 
   if (compact) {

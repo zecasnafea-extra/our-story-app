@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dots and Boxes</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+.cnt { text-align: center; font: 800 14px var(--ui); color: var(--muted); }
+.two { display: grid; gap: 14px; grid-template-columns: 1fr; }
+@media (min-width: 700px) { .two { grid-template-columns: 1fr 1fr; } }
+
+.dbsvg { display: block; width: 100%; max-width: 440px; margin: 0 auto; touch-action: manipulation; }
+.eh { fill: rgba(45,27,78,.06); cursor: default; } .eh.can { fill: rgba(45,27,78,.16); cursor: pointer; } .eh.can:hover { fill: var(--sun); }
+
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Dots and Boxes</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script src="arc.js"></script>
+<script>
+
+(function () {
+  var SP = 64, PD = 22;
+  function parse(m) { return m.moves ? String(m.moves).split(',') : []; }
+  function boxEdges(r, c) { return ['h' + r + '_' + c, 'h' + (r + 1) + '_' + c, 'v' + r + '_' + c, 'v' + r + '_' + (c + 1)]; }
+  function state(mv, n) {
+    var E = {}, own = {}, p = 0, score = [0, 0], last = null;
+    mv.forEach(function (e) {
+      E[e] = p; last = e; var t = e.charAt(0), rc = e.slice(1).split('_').map(Number), r = rc[0], c = rc[1], cand = t === 'h' ? [[r - 1, c], [r, c]] : [[r, c - 1], [r, c]], got = 0;
+      cand.forEach(function (b) { if (b[0] < 0 || b[1] < 0 || b[0] >= n || b[1] >= n) return; var k = b[0] + '_' + b[1]; if (own[k] !== undefined) return;
+        if (boxEdges(b[0], b[1]).every(function (x) { return E[x] !== undefined; })) { own[k] = p; score[p]++; got++; } });
+      if (!got) p = 1 - p;
+    });
+    return { E: E, own: own, turn: p, score: score, over: score[0] + score[1] === n * n, last: last };
+  }
+  window.__dots = { state: state };
+  Arc.run({
+    gid: 'dots', title: 'Dots and Boxes',
+    intro: 'Take turns drawing one line between two dots. Close the fourth side of a box and it is yours, and you <b>go again</b>. Most boxes wins.',
+    settings: [{ key: 'n', label: 'Board size', opts: [[3, '3 x 3'], [4, '4 x 4'], [5, '5 x 5']], def: 4 }],
+    start: function (s) { return { n: s.n, moves: '' }; },
+    label: function (m, id, X) { var st = state(parse(m), Number(m.n)); if (st.over) return 'game over'; return X.pl(m)[st.turn] === id ? 'drawing' : 'waiting'; },
+    score: function (m, id, X) { return state(parse(m), Number(m.n)).score[X.pl(m).indexOf(id)]; },
+    view: function (m, X) {
+      var n = Number(m.n), mv = parse(m), st = state(mv, n), pls = X.pl(m), mine = pls[st.turn] === X.ME && !st.over, cols = [X.color(pls[0]), X.color(pls[1])], W = n * SP + PD * 2;
+      var s = '<svg class="dbsvg" viewBox="0 0 ' + W + ' ' + W + '" role="img" aria-label="Dots and boxes board">', r, c;
+      for (r = 0; r < n; r++) for (c = 0; c < n; c++) { var o = st.own[r + '_' + c]; if (o !== undefined) s += '<rect x="' + (PD + c * SP + 4) + '" y="' + (PD + r * SP + 4) + '" width="' + (SP - 8) + '" height="' + (SP - 8) + '" rx="8" fill="' + cols[o] + '" opacity=".75"/><text x="' + (PD + c * SP + SP / 2) + '" y="' + (PD + r * SP + SP / 2 + 8) + '" text-anchor="middle" font-family="Bricolage Grotesque,sans-serif" font-weight="700" font-size="24" fill="#1d1a16">' + X.esc(X.nm(m, pls[o]).charAt(0).toUpperCase()) + '</text>'; }
+      function edge(id, x, y, w, h, cx1, cy1, cx2, cy2) {
+        var o = st.E[id], can = mine && o === undefined;
+        s += '<rect class="eh' + (can ? ' can' : '') + '" data-act="edge" data-e="' + id + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="6"/>';
+        if (o !== undefined) s += '<line x1="' + cx1 + '" y1="' + cy1 + '" x2="' + cx2 + '" y2="' + cy2 + '" stroke="' + cols[o] + '" stroke-width="' + (id === st.last ? 9 : 7) + '" stroke-linecap="round" style="pointer-events:none"/><line x1="' + cx1 + '" y1="' + cy1 + '" x2="' + cx2 + '" y2="' + cy2 + '" stroke="#1d1a16" stroke-width="2" stroke-linecap="round" opacity=".5" style="pointer-events:none"/>';
+      }
+      for (r = 0; r <= n; r++) for (c = 0; c < n; c++) edge('h' + r + '_' + c, PD + c * SP + 8, PD + r * SP - 8, SP - 16, 16, PD + c * SP + 6, PD + r * SP, PD + (c + 1) * SP - 6, PD + r * SP);
+      for (r = 0; r < n; r++) for (c = 0; c <= n; c++) edge('v' + r + '_' + c, PD + c * SP - 8, PD + r * SP + 8, 16, SP - 16, PD + c * SP, PD + r * SP + 6, PD + c * SP, PD + (r + 1) * SP - 6);
+      for (r = 0; r <= n; r++) for (c = 0; c <= n; c++) s += '<circle cx="' + (PD + c * SP) + '" cy="' + (PD + r * SP) + '" r="5.5" fill="#1d1a16" style="pointer-events:none"/>';
+      s += '</svg>';
+      var h = '<div class="cnt">' + (st.over ? 'Game over' : mine ? 'Your turn: tap a line' + (mv.length && st.turn === pls.indexOf(X.ME) && st.E[st.last] === st.turn ? ' (you scored, go again!)' : '') : X.esc(X.nm(m, pls[st.turn])) + ' is drawing...') + '</div>' + s;
+      if (st.over) { var me = pls.indexOf(X.ME); h += X.finish(m, st.score[me], st.score[1 - me], 'Boxes: ' + st.score[me] + ' to ' + st.score[1 - me]); }
+      return { sig: mv.join(','), html: h, noLeave: st.over };
+    },
+    click: function (a, t, m, X) {
+      if (a !== 'edge') return; var n = Number(m.n), mv = parse(m), st = state(mv, n); if (st.over || X.pl(m)[st.turn] !== X.ME) return;
+      var e = t.dataset.e; if (st.E[e] !== undefined) return; mv.push(e); X.patch({ moves: mv.join(',') });
+    }
+  });
+})();
+
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>

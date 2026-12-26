@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gomoku</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+.cnt { text-align: center; font: 800 14px var(--ui); color: var(--muted); }
+.gm { display: grid; grid-template-columns: repeat(15, 1fr); max-width: 520px; margin: 10px auto; width: 100%; background: #f2c879; border: 4px solid var(--ink); border-radius: 12px; padding: 6px; box-shadow: var(--pop); }
+.gc { aspect-ratio: 1; border: 0; padding: 0; background: none; position: relative; display: grid; place-items: center; cursor: default; }
+.gc::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(29,26,22,.55); } .gc::after { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; background: rgba(29,26,22,.55); }
+.gc.ok { cursor: pointer; } .gc.ok:hover i.gh { opacity: .45; }
+.gc i { position: relative; z-index: 1; width: 78%; height: 78%; border-radius: 50%; }
+.gc i.gh { background: var(--ink); opacity: 0; transition: opacity .1s; }
+.gc i.st { border: 2px solid var(--ink); box-shadow: 0 2px 0 var(--ink); animation: gdrop .25s ease-out; } .gc i.st.old { animation: none; }
+.gc i.st.last { outline: 3px solid var(--ink); outline-offset: 2px; }
+.gc i.st.w { box-shadow: 0 0 0 3px var(--sun), 0 0 0 5px var(--ink); }
+@keyframes gdrop { from { transform: scale(1.7); opacity: 0; } to { transform: none; opacity: 1; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><a class="back" id="back" href="lobby.html" aria-label="Back to lobby">&larr;</a><h1>Gomoku</h1><span class="net" id="net"><i></i><span>offline</span></span></div>
+  <div class="bar" id="bar"></div>
+  <main id="stage"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="shared.js"></script>
+<script src="arc.js"></script>
+<script>
+(function () {
+  var N = 15, DIRS = [[1, 0], [0, 1], [1, 1], [1, -1]];
+  function parse(m) { return m.moves ? String(m.moves).split(',').map(Number) : []; }
+  function board(mv) { var b = []; for (var i = 0; i < N * N; i++) b.push(-1); mv.forEach(function (x, k) { b[x] = k % 2; }); return b; }
+  /* five or more in a row for the player who just moved; returns the winning cells or null */
+  function win(b, last) {
+    if (last == null || last < 0) return null; var p = b[last], r = Math.floor(last / N), c = last % N, res = null;
+    DIRS.forEach(function (d) { if (res) return; var cells = [last], k, rr, cc;
+      for (k = 1; ; k++) { rr = r + d[1] * k; cc = c + d[0] * k; if (rr < 0 || rr >= N || cc < 0 || cc >= N || b[rr * N + cc] !== p) break; cells.push(rr * N + cc); }
+      for (k = 1; ; k++) { rr = r - d[1] * k; cc = c - d[0] * k; if (rr < 0 || rr >= N || cc < 0 || cc >= N || b[rr * N + cc] !== p) break; cells.push(rr * N + cc); }
+      if (cells.length >= 5) res = cells; });
+    return res;
+  }
+  window.__go = { win: win, board: board };
+  Arc.run({
+    gid: 'gomoku', title: 'Gomoku',
+    intro: 'Take turns placing a stone on a 15 by 15 board. The first to get <b>five or more in a row</b> (across, up or diagonal) wins. The player who starts alternates when you press Play again.',
+    start: function () { return { moves: '' }; },
+    label: function (m, id, X) { var mv = parse(m), b = board(mv); if (win(b, mv[mv.length - 1]) || mv.length >= N * N) return 'game over'; return X.pl(m)[mv.length % 2] === id ? 'their turn' : 'waiting'; },
+    view: function (m, X) {
+      var mv = parse(m), b = board(mv), last = mv.length ? mv[mv.length - 1] : -1, w = win(b, last), full = mv.length >= N * N, P = X.pl(m), me = P.indexOf(X.ME), mine = !w && !full && mv.length % 2 === me, cols = [X.color(P[0]), X.color(P[1])], wc = {}, h = '';
+      if (w) w.forEach(function (k) { wc[k] = 1; });
+      h += '<div class="cnt">' + (w || full ? 'Game over' : mine ? 'Your turn: tap a point' : X.esc(X.nm(m, P[mv.length % 2])) + ' is thinking...') + '</div><div class="gm">';
+      for (var i = 0; i < N * N; i++) { var v = b[i], ok = mine && v < 0;
+        h += '<button class="gc' + (ok ? ' ok' : '') + '" type="button"' + (ok ? ' data-act="put" data-i="' + i + '"' : ' disabled') + ' aria-label="Point ' + (i + 1) + '">' + (v >= 0 ? '<i class="st' + (i === last ? ' last' : ' old') + (wc[i] ? ' w' : '') + '" style="background:' + cols[v] + '"></i>' : (ok ? '<i class="gh"></i>' : '')) + '</button>'; }
+      h += '</div><p class="cnt">Stones match each player color. ' + X.esc(X.nm(m, P[0])) + ' started.</p>';
+      if (w || full) h += X.finish(m, w && b[last] === me ? 1 : 0, w && b[last] !== me ? 1 : 0, w ? '' : 'The board is full.');
+      return { sig: mv.join(','), html: h, noLeave: !!(w || full) };
+    },
+    click: function (a, t, m, X) {
+      if (a !== 'put') return; var mv = parse(m), b = board(mv); if (win(b, mv[mv.length - 1]) || X.pl(m)[mv.length % 2] !== X.ME) return;
+      var i = Number(t.dataset.i); if (b[i] >= 0) return; mv.push(i); X.patch({ moves: mv.join(',') });
+    }
+  });
+})();
+</script>
+<script src="emoji.js"></script>
+<script src="fun.js"></script>
+</body>
+</html>
