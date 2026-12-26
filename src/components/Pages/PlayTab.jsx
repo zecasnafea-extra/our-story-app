@@ -6,7 +6,7 @@ import { people } from '../../lib/people';
   Play tab: shows the Duo Arcade (public/arcade) inside the app.
   Paste the Realtime Database URL below: Firebase console > Build > Realtime Database, top of the Data tab.
 */
-const RTDB_URL = 'https://PASTE-YOUR-DATABASE-URL.firebasedatabase.app';
+const RTDB_URL = 'https://our-story-app-330dd-default-rtdb.europe-west1.firebasedatabase.app';
 
 // One shared room for the two of you. Must match the room name in database.rules.json.
 const ROOM = 'ourstory';
